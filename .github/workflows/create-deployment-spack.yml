@@ -91,6 +91,8 @@ jobs:
 
       - name: Deploy modulefiles
         run: |
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} -i ${{ steps.ssh.outputs.private-key-path }} mkdir -p ${{ inputs.module-deployment-location }}
+
           rsync --archive \
             -i ${{ steps.ssh.outputs.private-key-path }} \
             tools/modules/spack/bash_script.sh \
