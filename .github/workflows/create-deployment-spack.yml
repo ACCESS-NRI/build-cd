@@ -94,12 +94,12 @@ jobs:
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} -i ${{ steps.ssh.outputs.private-key-path }} mkdir -p ${{ inputs.module-deployment-location }}
 
           rsync --archive \
-            -i ${{ steps.ssh.outputs.private-key-path }} \
+            -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
             tools/modules/spack/bash_script.sh \
             ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ inputs.module-deployment-location }}/.${{ steps.strip.outputs.version }}.sh
 
           rsync --archive \
-            -i ${{ steps.ssh.outputs.private-key-path }} \
+            -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
             tools/modules/spack/modulefile${{ inputs.module-deployment-is-admin && '-admin' }} \
             ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ inputs.module-deployment-location }}/${{ steps.strip.outputs.version }}
 
