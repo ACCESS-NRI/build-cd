@@ -159,7 +159,9 @@ jobs:
     outputs:
       # Release version of the deployment. Inferred if not given in inputs.deployment-version
       release: ${{ steps.current.outputs.deployment-version }}
-      # Spack env name in form <model>-<version>
+      # Spack env name in form <model>-<version>, not including subdirectories
+      spack-base-env-name: ${{ steps.get-env-name.outputs.base-env-name }}
+      # Spack env name in form <model>-<version>, or <model>-<version>/<manifest-dir> for manifests in a subdirectory
       spack-env-name: ${{ steps.get-env-name.outputs.env-name }}
 
       # Information from the manifest itself
@@ -291,10 +293,27 @@ jobs:
       - name: Set Spack Env Name String
         id: get-env-name
         # replace occurences of '.' with '_' in environment name as spack doesn't support '.'. Ex: 'access-om2-v1.0.0' -> 'access-om2-v1_0_0'.
+        # Manifests in a subdirectory of the repository are deployed as a nested environment. Ex: 'ad/spack.yaml' -> 'access-issm-pr12-3/ad'.
         env:
           ROOT_SPEC_NAME: ${{ inputs.expected-root-spec-name }}
           DEPLOYMENT_VERSION: ${{ inputs.deployment-version }}
-        run: echo "env-name=$(echo "${ROOT_SPEC_NAME}-${DEPLOYMENT_VERSION}" | tr '.' '_')" >> $GITHUB_OUTPUT
+          SPACK_MANIFEST_PATH: ${{ inputs.spack-manifest-path }}
+        run: |
+          base_env_name=$(echo "${ROOT_SPEC_NAME}-${DEPLOYMENT_VERSION}" | tr '.' '_')
+
+          manifest_dir=$(dirname "$SPACK_MANIFEST_PATH")
+          if [[ "$manifest_dir" != "." ]]; then
+            if [[ ! "$manifest_dir" =~ ^[A-Za-z0-9_][A-Za-z0-9_/-]*$ ]]; then
+              echo "::error::The directory '$manifest_dir' of $SPACK_MANIFEST_PATH can only contain letters, digits, '_', '-' and '/', as it is part of the spack environment name"
+              exit 1
+            fi
+            env_name="$base_env_name/$manifest_dir"
+          else
+            env_name="$base_env_name"
+          fi
+
+          echo "base-env-name=$base_env_name" >> $GITHUB_OUTPUT
+          echo "env-name=$env_name" >> $GITHUB_OUTPUT
 
   check-config:
     name: '${{ inputs.deployment-target }}: Check Config'
@@ -433,6 +452,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ inputs.deployment-ref }}
+          path: model
+          sparse-checkout: |
+            /${{ inputs.spack-manifest-path }}
+            /config/
+          sparse-checkout-cone-mode: false
 
       - name: Checkout build-cd
         uses: actions/checkout@v6
@@ -475,9 +499,9 @@ jobs:
         working-directory: build-cd
         run: |
           python -m scripts.spack_manifest.injection.modules \
-            --manifest ../${{ inputs.spack-manifest-path }} \
+            --manifest ../model/${{ inputs.spack-manifest-path }} \
             --packages "${{ needs.check-spack-yaml.outputs.all-packages-for-injection }}" \
-            --output ../${{ inputs.spack-manifest-path }}
+            --output ../model/${{ inputs.spack-manifest-path }}
 
       - name: Spack Manifest - Prerelease Injection
         if: inputs.deployment-type == 'Prerelease'
@@ -485,18 +509,26 @@ jobs:
         working-directory: build-cd
         run: |
           python -m scripts.spack_manifest.injection.prerelease \
-            --manifest ../${{ inputs.spack-manifest-path }} \
+            --manifest ../model/${{ inputs.spack-manifest-path }} \
             --version ${{ inputs.deployment-version }} \
-            --output ../${{ inputs.spack-manifest-path }}
+            --output ../model/${{ inputs.spack-manifest-path }}
 
-      - name: Copy ${{ inputs.spack-manifest-path }}
+      - name: Copy ${{ inputs.spack-manifest-path }} and repo
+        # The checkout is sparse, so this only copies the manifest, the config directory, and .git
+        working-directory: model
+        env:
+          SPACK_BASE_ENVIRONMENT: ${{ steps.path.outputs.spack-environment-root }}/${{ needs.check-spack-yaml.outputs.spack-base-env-name }}
         run: |
-          # TODO: Remove once we have enough failing IP addresses for NCI HELP-209915
-          curl ifconfig.me
+          # Check that a suitable deployment location exists
+          if [ ! -d "${{ steps.path.outputs.root }}" ]; then
+            echo '::error::A deployment of spack does not exist in ${{ steps.path.outputs.root }} for ${{ inputs.deployment-target }} ${{ inputs.deployment-type}}'
+            exit 1
+          fi
 
-          rsync -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
-            ${{ inputs.spack-manifest-path }} \
-            ${{ secrets.USER }}@${{ secrets.HOST_DATA }}:${{ vars.SPACK_YAML_LOCATION }}/${{ inputs.expected-root-spec-name }}-${{ github.run_id }}.spack.yaml
+          rsync --recursive \
+            -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
+            ./ \
+            ${{ secrets.USER }}@${{ secrets.HOST_DATA }}:"$SPACK_BASE_ENVIRONMENT"
 
       - name: Fetch git sources for packages to build
         # Workaround for ACCESS-NRI/spack#2.
@@ -527,18 +559,13 @@ jobs:
           curl ifconfig.me
 
           ssh ${{ secrets.USER}}@${{ secrets.HOST }} -i ${{ steps.ssh.outputs.private-key-path }} /bin/bash <<'EOT'
-          # Check that a suitable deployment location exists
-          if [ ! -d "${{ steps.path.outputs.root }}" ]; then
-            echo '::error::A deployment of spack does not exist in ${{ steps.path.outputs.root }} for ${{ inputs.deployment-target }} ${{ inputs.deployment-type}}'
-            exit 1
-          fi
 
           # Enable spack
           module use ${{ vars.ADMIN_MODULES_DIR }}
           module load spack/${{ needs.check-spack-yaml.outputs.spack-version }}
 
           # Create and activate environment
-          spack env activate ${{ needs.check-spack-yaml.outputs.spack-env-name }} --create --envfile ${{ vars.SPACK_YAML_LOCATION }}/${{ inputs.expected-root-spec-name }}-${{ github.run_id }}.spack.yaml
+          spack env activate ${{ needs.check-spack-yaml.outputs.spack-env-name }}
 
           # Finally, install the spack manifest
           spack --debug install --fail-fast --fresh ${{ vars.SPACK_INSTALL_ADDITIONAL_ARGS }} || exit $?
