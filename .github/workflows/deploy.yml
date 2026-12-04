@@ -520,10 +520,12 @@ jobs:
           SPACK_BASE_ENVIRONMENT: ${{ steps.path.outputs.spack-environment-root }}/${{ needs.check-spack-yaml.outputs.spack-base-env-name }}
         run: |
           # Check that a suitable deployment location exists
+          ssh ${{ secrets.USER }}@${{ secrets.HOST }} -i ${{ steps.ssh.outputs.private-key-path }} /bin/bash <<'EOT'
           if [ ! -d "${{ steps.path.outputs.root }}" ]; then
             echo '::error::A deployment of spack does not exist in ${{ steps.path.outputs.root }} for ${{ inputs.deployment-target }} ${{ inputs.deployment-type}}'
             exit 1
           fi
+          EOT
 
           rsync --recursive \
             -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
