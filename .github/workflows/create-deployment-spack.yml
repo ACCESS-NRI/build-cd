@@ -110,8 +110,11 @@ jobs:
           ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} -i ${{ steps.ssh.outputs.private-key-path }} /bin/bash <<'EOT'
 
           # Enable spack
-          module use ${{ inputs.module-deployment-location }}
-          module load ${{ steps.strip.outputs.version }}
+          module_use_dir=$(dirname "${{ inputs.module-deployment-location }}")
+          spack_module=$(basename "${{ inputs.module-deployment-location }}")
+
+          module use $module_use_dir
+          module load $spack_module/${{ steps.strip.outputs.version }}
 
           spack -d bootstrap now
 
