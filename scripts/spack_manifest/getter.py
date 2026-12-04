@@ -22,28 +22,13 @@ class Specs:
         self.specs: list[str] = self._get_specs_from_manifest_or_raise()
 
     def _get_specs_from_manifest_or_raise(self) -> list[str]:
-        defs: list[dict[str, Any]] = self.manifest.get("spack", {}).get(
-            "definitions", []
-        )
         specs: list[str] = self.manifest.get("spack", {}).get("specs", [])
 
-        # It's either in the multi-target format or the single target format, we just need to find which
-        # The multi-target format is of the form:
-        # spack:
-        #   definitions:
-        #     - ROOT_PACKAGE: [access-om2]
-        #     # ...
-        # FIXME: Multi-target-formatted specs only have the first one picked up. See ACCESS-NRI/build-cd#343
-        root_package_def = next(
-            (d["ROOT_PACKAGE"] for d in defs if "ROOT_PACKAGE" in d), []
-        )
-        if root_package_def != []:
-            return [root_package_def[0]]
-        elif len(specs) != 0:
+        if len(specs) != 0:
             return specs
         else:
             raise NoSectionError(
-                "No specs defined in the manifest spack.specs section for a single-target manifest."
+                "No specs defined in the manifest spack.specs section for a manifest."
             )
 
     @classmethod
