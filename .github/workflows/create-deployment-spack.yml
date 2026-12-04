@@ -86,25 +86,36 @@ jobs:
             ${{ env.ROOT_VERSION_LOCATION }}/restricted $TMPDIR/restricted
           EOT
 
-          # Enable spack
-          module use ${{ vars.ADMIN_MODULES_DIR }}
-          module load spack/${{ steps.strip.outputs.version }}
-
-          spack -d bootstrap now
-
       - name: Checkout build-cd for modulefiles
-        uses: actions/checkout@v6
+        uses:  actions/checkout@v6
 
       - name: Deploy modulefiles
         run: |
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} -i ${{ steps.ssh.outputs.private-key-path }} mkdir -p ${{ inputs.module-deployment-location }}
+
           rsync --archive \
-            -i ${{ steps.ssh.outputs.private-key-path }} \
+            -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
             tools/modules/spack/bash_script.sh \
             ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ inputs.module-deployment-location }}/.${{ steps.strip.outputs.version }}.sh
 
           rsync --archive \
-            -i ${{ steps.ssh.outputs.private-key-path }} \
+            -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
             tools/modules/spack/modulefile${{ inputs.module-deployment-is-admin && '-admin' }} \
             ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ inputs.module-deployment-location }}/${{ steps.strip.outputs.version }}
 
           echo "::notice::Modulefiles for ${{ steps.strip.outputs.version }} deployed. This does not affect the default module."
+
+      - name: Bootstrap spack
+        run: |
+          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} -i ${{ steps.ssh.outputs.private-key-path }} /bin/bash <<'EOT'
+
+          # Enable spack
+          module_use_dir=$(dirname "${{ inputs.module-deployment-location }}")
+          spack_module=$(basename "${{ inputs.module-deployment-location }}")
+
+          module use $module_use_dir
+          module load $spack_module/${{ steps.strip.outputs.version }}
+
+          spack -d bootstrap now
+
+          EOT
