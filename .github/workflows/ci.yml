@@ -288,7 +288,7 @@ jobs:
         id: config-rollup
         # Roll up the config status booleans from each of the files, and return the overall result
         run: |
-          echo "errors=$(jq --slurp 'map(.ci_configuration_check_failure | any)' ${{ env.OUTPUT_ARTIFACT_PATH }}/*)" >> $GITHUB_OUTPUT
+          echo "errors=$(jq --slurp 'map(.ci_configuration_check_failure) | any' ${{ env.OUTPUT_ARTIFACT_PATH }}/*)" >> $GITHUB_OUTPUT
 
       - name: Deployment status roll up
         id: deployment-rollup
