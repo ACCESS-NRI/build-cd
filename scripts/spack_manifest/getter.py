@@ -22,28 +22,13 @@ class Specs:
         self.specs: list[str] = self._get_specs_from_manifest_or_raise()
 
     def _get_specs_from_manifest_or_raise(self) -> list[str]:
-        defs: list[dict[str, Any]] = self.manifest.get("spack", {}).get(
-            "definitions", []
-        )
         specs: list[str] = self.manifest.get("spack", {}).get("specs", [])
 
-        # It's either in the multi-target format or the single target format, we just need to find which
-        # The multi-target format is of the form:
-        # spack:
-        #   definitions:
-        #     - ROOT_PACKAGE: [access-om2]
-        #     # ...
-        # FIXME: Multi-target-formatted specs only have the first one picked up. See ACCESS-NRI/build-cd#343
-        root_package_def = next(
-            (d["ROOT_PACKAGE"] for d in defs if "ROOT_PACKAGE" in d), []
-        )
-        if root_package_def != []:
-            return [root_package_def[0]]
-        elif len(specs) != 0:
+        if len(specs) != 0:
             return specs
         else:
             raise NoSectionError(
-                "No specs defined in the manifest spack.specs section for a single-target manifest."
+                "No specs defined in the manifest spack.specs section for a manifest."
             )
 
     @classmethod
@@ -123,125 +108,6 @@ class ReservedDefinitions:
 
     def get(self, definition: str) -> str:
         return self.get_list(definition)[0]
-
-class RootSpec:
-    def __init__(self, manifest: dict[str, Any]):
-        self.manifest = manifest
-
-        self.root_spec: str = self._get_root_spec_from_manifest_or_raise()
-
-    def _get_root_spec_from_manifest_or_raise(self) -> str:
-        defs: list[dict[str, Any]] = self.manifest.get("spack", {}).get(
-            "definitions", []
-        )
-        specs: list[str] = self.manifest.get("spack", {}).get("specs", [])
-
-        # It's either in the multi-target format or the single target format, we just need to find which
-        # The multi-target format is of the form:
-        # spack:
-        #   definitions:
-        #     - ROOT_PACKAGE: [access-om2@git.2025.05]
-        #     # ...
-        root_package_def = next(
-            (d["ROOT_PACKAGE"] for d in defs if "ROOT_PACKAGE" in d), []
-        )
-        if root_package_def != []:
-            return root_package_def[0]
-        elif len(specs) != 0:
-            return specs[0]
-        else:
-            raise NoSectionError(
-                "No root spec defined in the manifest spack.specs section for a single-target manifest."
-            )
-
-    @classmethod
-    def from_file(cls, manifest_path: str) -> "RootSpec":
-        from yaml import safe_load
-
-        with open(manifest_path, "r") as file:
-            manifest = safe_load(file)
-
-        return cls(manifest)
-
-    ## Get full root spec
-
-    def get(self) -> str:
-        # Extract the root spec name from the manifest
-        return self.root_spec
-
-    ## Get root spec name
-
-    def get_name(self) -> str:
-        match = re.match(r"[^@%+~ ]+", self.root_spec)
-
-        if match is None:
-            raise NoSectionComponentError(
-                "Root spec component 'name' could not be extracted from the root spec string."
-            )
-
-        return match.group(0)
-
-    ## Get version-related information
-
-    def get_full_version(self) -> str:
-        raise NotImplementedError()
-
-    def get_ref(self) -> str:
-        # For example:
-        # access-om2#git.2025.05+debug -> 2025.05
-        # access-om2@2025.05 %intel@2021.2.0 -> 2025.05
-        match = re.match(r"[^@%+~ ]+@(?:git.)?([^+~=% ]+)", self.root_spec)
-
-        if match is None:
-            raise NoSectionComponentError(
-                "Root spec component 'ref' could not be extracted from the root spec string."
-            )
-
-        return match.group(1)
-
-    def get_spack_version(self) -> str:
-        raise NotImplementedError()
-
-    ## Get variant information
-
-    def get_variants(self) -> list[str]:
-        raise NotImplementedError()
-
-    ## Get compiler information
-
-    def get_compiler(self) -> str:
-        raise NotImplementedError()
-
-    def get_compiler_name(self) -> str:
-        raise NotImplementedError()
-
-    def get_compiler_version(self) -> str:
-        raise NotImplementedError()
-
-    ## Get architecture information
-
-    def get_arch(self) -> str:
-        raise NotImplementedError()
-
-    ## Other functions
-
-    def get_non_version_constraints(self) -> str:
-        """
-        Get all non-version constraints from the root spec.
-        This is everything after the @ref, including variants, compiler info and arch.
-        """
-        # For example:
-        # access-om2@2025.05 %intel@2021.2.0 foo=bar -> %intel@2021.2.0 foo=bar
-        match = re.match(r"[^@]+@[^+~% ]+(.*)", self.root_spec)
-
-        if match is None:
-            return ""
-
-        return match.group(1).strip()
-
-    def has_git_ref(self) -> bool:
-        """Check if the root spec has a git ref."""
-        return "@git." in self.root_spec
 
 
 ####################################################

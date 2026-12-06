@@ -69,7 +69,7 @@ class TestParseArgs:
 
 class TestGenerateProjectionForRootSpecFromScratch:
 
-    def test_generate_projection_for_root_spec_from_scratch__valid_single_target(self):
+    def test_generate_projection_for_root_spec_from_scratch__valid(self):
         manifest = {"spack": {"definitions": [{"_name": ["access-om2"]}, {"_version": ["2025.05.000"]}],"specs": ["access-om2 +debug ~mpi"]}}
 
         projection = "access-om2"
@@ -80,26 +80,7 @@ class TestGenerateProjectionForRootSpecFromScratch:
             result == expected_version
         ), f"Expected version {expected_version} for spec {projection}."
 
-    def test_generate_projection_for_root_spec_from_scratch__valid_multi_target(self):
-        manifest = {
-            "spack": {
-                "definitions": [
-                    {"_name": ["access-om2"]},
-                    {"_version": ["2025.05.000"]},
-                    {"ROOT_PACKAGE": ["access-om2@git.2025.05.000 +debug ~mpi"]}
-                ]
-            }
-        }
-
-        projection = "access-om2"
-        expected_version = {"access-om2": "{name}/2025.05.000"}
-        result = generate_projection_for_root_spec_from_scratch(manifest, projection)
-
-        assert (
-            result == expected_version
-        ), f"Expected version {expected_version} for spec {projection}."
-
-    def test_generate_projection_for_root_spec_from_scratch__single_target_no_version_defined(
+    def test_generate_projection_for_root_spec_from_scratch__no_version_defined(
         self,
     ):
         manifest = {"spack": {"definitions": [{"_name": ["access-om2"]}],"specs": ["access-om2"]}}
@@ -109,17 +90,7 @@ class TestGenerateProjectionForRootSpecFromScratch:
         with pytest.raises(NoSectionComponentError):
             generate_projection_for_root_spec_from_scratch(manifest, projection)
 
-    def test_generate_projection_for_root_spec_from_scratch__multi_target_no_version_defined(
-        self,
-    ):
-        manifest = {"spack": {"definitions": [{"ROOT_PACKAGE": ["access-om2"]}]}}
-
-        projection = "access-om2"
-
-        with pytest.raises(NoSectionComponentError):
-            generate_projection_for_root_spec_from_scratch(manifest, projection)
-
-    def test_generate_projection_for_root_spec_from_scratch__single_target_wrong_projection(
+    def test_generate_projection_for_root_spec_from_scratch__wrong_projection(
         self,
     ):
         manifest = {"spack": {"definitions": [{"_name": ["access-om2"]}, {"_version": ["2025.05.000"]}],"specs": ["access-om2 +debug ~mpi"]}}
@@ -129,23 +100,6 @@ class TestGenerateProjectionForRootSpecFromScratch:
         with pytest.raises(ValueError):
             generate_projection_for_root_spec_from_scratch(manifest, projection)
 
-    def test_generate_projection_for_root_spec_from_scratch__multi_target_wrong_projection(
-        self,
-    ):
-        manifest = {
-            "spack": {
-                "definitions": [
-                    {"_name": ["access-om2"]},
-                    {"_version": ["2025.05.000"]},
-                    {"ROOT_PACKAGE": ["access-om2@git.2025.05.000 +debug ~mpi"]},
-                ]
-            }
-        }
-
-        projection = "wrong-projection"
-
-        with pytest.raises(ValueError):
-            generate_projection_for_root_spec_from_scratch(manifest, projection)
 
 class TestUpdateProjectionForRootSpecOrRaise:
 

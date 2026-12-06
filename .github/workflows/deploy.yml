@@ -45,7 +45,7 @@ on:
         required: true
         description: |
           The expected overarching spack bundle that contains all other packages, set in the caller repository.
-          Usually .spack.specs[0] or .spack.definitions.ROOT_PACKAGE in the manifest, but draft PRs can override this.
+          Usually .spack.specs[0] in the manifest, but draft PRs can override this.
       spack-manifest-schema-path:
         type: string
         required: true
