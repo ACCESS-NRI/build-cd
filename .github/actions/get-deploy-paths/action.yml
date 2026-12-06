@@ -39,6 +39,9 @@ outputs:
   spack-config:
     description: Path to the ACCESS-NRI/spack-config repository associated with the install of spack.
     value: ${{ steps.path.outputs.spack-config }}
+  spack-environment-root:
+    description: Path to the spack environment root folder, irrespective of the inputs.spack-environment
+    value: ${{ steps.path.outputs.spack-environment-root }}
   spack-environment:
     description: Path to the spack environment folder for the given inputs.spack-environment. Also contains the `spack-packages` repository for Prerelease deployments.
     value: ${{ steps.path.outputs.spack-environment }}
@@ -74,4 +77,5 @@ runs:
         echo "root=$root" >> $GITHUB_OUTPUT
         echo "spack=$root/spack" >> $GITHUB_OUTPUT
         echo "spack-config=$root/spack-config" >> $GITHUB_OUTPUT
+        echo "spack-environment-root=$root/environments" >> $GITHUB_OUTPUT
         echo "spack-environment=$root/environments/${{ inputs.spack-environment }}" >> $GITHUB_OUTPUT

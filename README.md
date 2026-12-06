@@ -89,7 +89,11 @@ This entrypoint is used to handle the `!bump` Comment Command, which updates, co
 
 This entrypoint handles cleanup of existing Prerelease environments from the referenced PR.
 
-It is responsible for removing all spack environments associated with a closed Pull Request for each HPC target. It removes the spack environments matching the closed PR's version pattern and garbage-collects orphaned packages.
+It is responsible for removing all spack environments associated with a closed Pull Request for each HPC target. It takes no inputs, and is called once per PR, regardless of how many manifests the Model Deployment Repository has.
+
+It finds every `spack.yaml` in the PR HEAD (including manifests in subdirectories), and for each distinct `_name` and `_spack-version`, removes every base environment folder matching the closed PR's version pattern (`<_name>-pr<N>-*`, for example `access-om3-pr12-3`). This includes any nested environments from manifests in subdirectories (for example `access-om3-pr12-3/ad`). It then garbage-collects orphaned packages, once per spack version. Prereleases of manifests that were removed or renamed in the PR aren't found, and must be cleaned up manually.
+
+Callers should trigger on `'**/spack.yaml'`, so that PRs only modifying manifests in subdirectories are cleaned up. See the example at the top of `ci-closed.yml`.
 
 ### `cd.yml` - Release Deployment Entrypoint
 
