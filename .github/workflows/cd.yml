@@ -36,7 +36,7 @@ on:
       spack-manifest-schema-path:
         type: string
         required: false
-        default: au.org.access-nri/model/spack/environment/deployment
+        default: au.org.access-nri/model/spack/environment/deployment/release
         description: |
           The path to the Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
       spack-manifest-schema-version:
