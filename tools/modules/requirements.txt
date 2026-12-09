@@ -1,0 +1,2 @@
+# Requirements for add_openmpi_depends_on.py (Python 3.9+)
+PyYAML==6.0.3
