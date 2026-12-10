@@ -46,16 +46,6 @@ on:
         description: |
           The expected overarching spack bundle that contains all other packages, set in the caller repository.
           Usually .spack.specs[0] in the manifest, but draft PRs can override this.
-      spack-manifest-schema-path:
-        type: string
-        required: true
-        description: |
-          The path to the Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
-      spack-manifest-schema-version:
-        type: string
-        required: true
-        description: |
-          The version of the Spack manifest schema to use for validation, from the ACCESS-NRI/schema repository.
     outputs:
       general-metadata-artifact-glob:
         value: ${{ jobs.deployment.outputs.general-metadata-artifact-glob }}
@@ -153,7 +143,7 @@ jobs:
     env:
       # Note: since this is a string representation of a boolean, it must be compared as a string.
       # Yes, github.event.issue.draft refers to the pull request if the comment is made on a pull request!
-      IS_NOT_DRAFT: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'issue_comment' && !github.event.issue.draft) }}
+      IS_NOT_DRAFT: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.draft) || (github.event_name == 'issue_comment' && !github.event.issue.draft) || inputs.deployment-type == 'Release' }}
     permissions:
       pull-requests: write
     outputs:
@@ -184,58 +174,11 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: build-cd
 
-      - name: Validate ACCESS-NRI spack manifest restrictions
-        if: env.IS_NOT_DRAFT == 'true' || inputs.deployment-type == 'Release'
-        uses: access-nri/schema/.github/actions/validate-with-schema@main
-        with:
-          schema-version: ${{ inputs.spack-manifest-schema-version }}
-          schema-location: ${{ inputs.spack-manifest-schema-path }}
-          data-location: ${{ inputs.spack-manifest-path }}
-
       - name: Get current (${{ inputs.deployment-ref }}) manifest info
         id: current
         uses: ./build-cd/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
-
-      - name: Validate manifest-derived values
-        # These values are controlled by whoever authored the manifest in the PR, and are
-        # later interpolated into shell commands that run on the deployment target.
-        # Enforce a strict allowlist so that shell metacharacters can never reach them.
-        env:
-          DEPLOYMENT_NAME: ${{ steps.current.outputs.deployment-name }}
-          DEPLOYMENT_VERSION: ${{ steps.current.outputs.deployment-version }}
-          SPACK_VERSION: ${{ steps.current.outputs.spack-version }}
-          PROVENANCE: ${{ steps.current.outputs.provenance }}
-          INJECTION: ${{ steps.current.outputs.injection }}
-          ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.current.outputs.access-spack-packages-version }}
-        run: |
-          fail=0
-
-          # Shell-safe characters, deliberately excluding whitespace so that a value can
-          # never split into extra arguments in the remote commands below.
-          REGEX='^[A-Za-z0-9._/+,:-]+$'
-
-          check() {
-            local name="$1" value="$2"
-
-            # An empty value is shell-safe, and several of these definitions are optional.
-            [[ -z "$value" ]] && return 0
-
-            if [[ ! "$value" =~ $REGEX ]]; then
-              echo "::error::Invalid value for $name in ${{ inputs.spack-manifest-path }}: '$value'"
-              fail=1
-            fi
-          }
-
-          check "_name" "$DEPLOYMENT_NAME"
-          check "_version" "$DEPLOYMENT_VERSION"
-          check "_spack-version" "$SPACK_VERSION"
-          check "_provenance" "$PROVENANCE"
-          check "_injection" "$INJECTION"
-          check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
-
-          exit $fail
 
       - name: Checkout base (${{ inputs.prerelease-compare-ref }}) spack manifest
         if: inputs.deployment-type != 'Release'

@@ -27,7 +27,7 @@ on:
       spack-manifest-schema-path:
         type: string
         required: false
-        default: au.org.access-nri/model/spack/environment/deployment
+        default: au.org.access-nri/model/spack/environment/deployment/prerelease
         description: |
           The path to the Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
       spack-manifest-schema-version:
@@ -164,6 +164,13 @@ jobs:
         with:
           targets: ${{ vars.PRERELEASE_DEPLOYMENT_TARGETS }}
 
+      - name: Validate ACCESS-NRI spack manifest restrictions
+        uses: access-nri/schema/.github/actions/validate-with-schema@main
+        with:
+          schema-version: ${{ inputs.spack-manifest-schema-version }}
+          schema-location: ${{ inputs.spack-manifest-schema-path }}
+          data-location: ${{ inputs.spack-manifest-path }}
+
       - name: Get Deployment Name from Spack Manifest
         id: manifest
         uses: ./build-cd/.github/actions/get-spack-manifest
@@ -224,9 +231,6 @@ jobs:
       prerelease-compare-ref: ${{ needs.init.outputs.base-ref }}
       spack-manifest-path: ${{ inputs.spack-manifest-path }}
       expected-root-spec-name: ${{ needs.init.outputs.deployment-name }}
-      # Pass versions and paths for schemas into the deploy workflow
-      spack-manifest-schema-path: ${{ inputs.spack-manifest-schema-path }}
-      spack-manifest-schema-version: ${{ inputs.spack-manifest-schema-version }}
     secrets: inherit
 
   redeploy-post:
