@@ -98,7 +98,7 @@ jobs:
       base-ref: ${{ steps.pr.outputs.base }}
       next-deployment-number: ${{ steps.prerelease.outputs.next-deployment-number }}
       prerelease-version: ${{ steps.prerelease.outputs.version }}
-      targets: ${{ steps.target.outputs.valid-targets }}
+      targets: ${{ steps.hpcs.outputs.matrix }}
     steps:
       - name: PR metadata
         id: pr
@@ -158,12 +158,6 @@ jobs:
           echo "Prerelease version will be $version"
           echo "version=$version" >> $GITHUB_OUTPUT
 
-      - name: Generate Deployment Target Matrix
-        id: target
-        uses: ./build-cd/.github/actions/get-target-matrix
-        with:
-          targets: ${{ vars.PRERELEASE_DEPLOYMENT_TARGETS }}
-
       - name: Validate ACCESS-NRI spack manifest restrictions
         uses: access-nri/schema/.github/actions/validate-with-schema@main
         with:
@@ -176,6 +170,22 @@ jobs:
         uses: ./build-cd/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
+
+      - name: Turn _hpcs into a json list
+        id: hpcs
+        env:
+          HPCS: ${{ steps.manifest.outputs.hpcs }}
+        # Basically turn the comma-separated list of HPCs into a GitHub-Actions-matrix-compliant array.
+        # We remove empty strings and duplicate values, just in case.
+        run: |
+          targets=$(jq --null-input --compact-output \
+            --arg hpcs "$HPCS" \
+            '$hpcs | split(",") | map(select(. != "")) | unique'
+          )
+
+          echo "$targets"
+
+          echo "matrix=$targets" >> $GITHUB_OUTPUT
 
   redeploy-pre:
     name: '!redeploy Pending'
