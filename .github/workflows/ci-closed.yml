@@ -25,15 +25,14 @@ jobs:
     name: Setup
     runs-on: ubuntu-latest
     outputs:
-      # JSON list of spack versions used by the manifests, eg. `["1.1"]`
-      spack-versions: ${{ steps.manifests.outputs.spack-versions }}
-      # JSON object of spack version to space-separated base environment patterns, eg. `{"1.1": "access-om3-pr12-* esmf-pr12-*"}`
-      patterns: ${{ steps.manifests.outputs.patterns }}
-      targets: ${{ steps.target.outputs.valid-targets }}
+      # JSON list of objects, one per spack install to clean up, with its space-separated base environment patterns.
+      # eg. `[{"target": "Gadi", "spack-version": "1.1", "patterns": "access-om3-pr12-* esmf-pr12-*"}]`
+      matrix: ${{ steps.manifests.outputs.matrix }}
     steps:
-      # Manifests can be in subdirectories, and can have different `_name`s and `_spack-version`s,
+      # Manifests can be in subdirectories, and can have different `_name`s, `_spack-version`s and `_hpcs`,
       # so we find every manifest in the PR HEAD (what was deployed).
-      # Manifests that were removed or renamed in the PR aren't found, and must be cleaned up manually.
+      # Manifests that were removed or renamed in the PR, or HPCs that were removed from a manifest's `_hpcs`
+      # in the PR, aren't found, and must be cleaned up manually.
       - name: Checkout ${{ github.repository }} PR HEAD Manifests
         uses: actions/checkout@v6
         with:
@@ -72,7 +71,8 @@ jobs:
           ALLOWED = re.compile(r"^[A-Za-z0-9._-]+$")
           pr_number = int(os.environ["PR_NUMBER"])
           model = Path(os.environ["GITHUB_WORKSPACE"], "model")
-          patterns: dict[str, set[str]] = {}
+          # (HPC, spack version) -> base environment patterns. Each pair is a separate spack install.
+          patterns: dict[tuple[str, str], set[str]] = {}
 
           for manifest in sorted(model.rglob("spack.yaml")):
             path = manifest.relative_to(model)
@@ -83,46 +83,46 @@ jobs:
               defs = ReservedDefinitions.from_file(manifest)
               name = str(defs.get("name"))
               spack_version = str(defs.get("spack-version"))
+              hpcs = [str(hpc) for hpc in defs.get_list("hpcs")]
             except Exception as e:
-              print(f"::warning::Skipping {path}, as its _name and _spack-version could not be read: {e}")
+              print(f"::warning::Skipping {path}, as its _name, _spack-version or _hpcs could not be read: {e}")
               continue
 
-            if not ALLOWED.match(name) or not ALLOWED.match(spack_version):
-              print(f"::warning::Skipping {path}, as its _name '{name}' or _spack-version '{spack_version}' doesn't match {ALLOWED.pattern}")
+            # fullmatch, as `$` in `match` also matches before a trailing newline
+            if not hpcs or not all(ALLOWED.fullmatch(value) for value in [name, spack_version, *hpcs]):
+              print(f"::warning::Skipping {path}, as its _name '{name}', _spack-version '{spack_version}' or _hpcs {hpcs} is empty or doesn't match {ALLOWED.pattern}")
               continue
 
             # Must be kept in step with the base environment name in deploy.yml's check-spack-yaml job,
             # which replaces '.' with '_'
             pattern = f"{name.replace('.', '_')}-pr{pr_number}-*"
-            print(f"Found {path}: {pattern} (spack {spack_version})")
-            patterns.setdefault(spack_version, set()).add(pattern)
+            print(f"Found {path}: {pattern} (spack {spack_version} on {', '.join(hpcs)})")
+            for hpc in hpcs:
+              patterns.setdefault((hpc, spack_version), set()).add(pattern)
 
           if not patterns:
-            print("::warning::No manifests with a _name and _spack-version were found, so there is nothing to clean up")
+            print("::warning::No manifests with a _name, _spack-version and _hpcs were found, so there is nothing to clean up")
+
+          matrix = [
+            {"target": hpc, "spack-version": spack_version, "patterns": " ".join(sorted(p))}
+            for (hpc, spack_version), p in sorted(patterns.items())
+          ]
 
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-            output.write(f"spack-versions={json.dumps(sorted(patterns))}\n")
-            output.write(f"patterns={json.dumps({version: ' '.join(sorted(p)) for version, p in patterns.items()})}\n")
-
-      - name: Generate Deployment Target Matrix
-        id: target
-        uses: ./build-cd/.github/actions/get-target-matrix
-        with:
-          targets: ${{ vars.PRERELEASE_DEPLOYMENT_TARGETS }}
+            output.write(f"matrix={json.dumps(matrix)}\n")
 
   undeploy-prereleases:
-    name: Undeploy PR ${{ github.event.pull_request.number }} from ${{ matrix.target }} Prerelease (Spack ${{ matrix.spack-version }})
+    name: Undeploy PR ${{ github.event.pull_request.number }} from ${{ matrix.install.target }} Prerelease (Spack ${{ matrix.install.spack-version }})
     needs:
       - setup
-    if: needs.setup.outputs.spack-versions != '[]'
-    # Each job is a different spack install, so concurrent `spack gc`s don't race each other
+    if: needs.setup.outputs.matrix != '[]'
     strategy:
       matrix:
-        target: ${{ fromJson(needs.setup.outputs.targets) }}
-        spack-version: ${{ fromJson(needs.setup.outputs.spack-versions) }}
+        # Each install is an object with `target`, `spack-version` and `patterns` fields, see dependency job.
+        install: ${{ fromJson(needs.setup.outputs.matrix) }}
       fail-fast: false
     runs-on: ubuntu-latest
-    environment: ${{ matrix.target }} Prerelease
+    environment: ${{ matrix.install.target }} Prerelease
     steps:
       - name: Checkout build-cd
         uses: actions/checkout@v6
@@ -131,13 +131,13 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: build-cd
 
-      - name: Get ${{ matrix.target }} Remote Paths
+      - name: Get ${{ matrix.install.target }} Remote Paths
         id: path
         uses: ./build-cd/.github/actions/get-deploy-paths
         with:
           spack-installs-root-path: ${{ vars.SPACK_INSTALLS_ROOT_LOCATION }}
-          spack-version: ${{ matrix.spack-version }}
-          deployment-target: ${{ matrix.target }}
+          spack-version: ${{ matrix.install.spack-version }}
+          deployment-target: ${{ matrix.install.target }}
           deployment-type: Prerelease
           # Unused, as we only need the environment root
           spack-environment: ''
@@ -157,18 +157,18 @@ jobs:
           ssh ${{ secrets.USER}}@${{ secrets.HOST }} -i ${{ steps.ssh.outputs.private-key-path }} /bin/bash <<'EOT'
 
           env_root='${{ steps.path.outputs.spack-environment-root }}'
-          # Base environment patterns for this spack version, eg. `access-om3-pr12-* esmf-pr12-*`
-          read -r -a patterns <<< '${{ fromJson(needs.setup.outputs.patterns)[matrix.spack-version] }}'
+          # Base environment patterns for this target and spack version, eg. `access-om3-pr12-* esmf-pr12-*`
+          read -r -a patterns <<< '${{ matrix.install.patterns }}'
 
           # A manifest can use a spack version that isn't installed on this target
           if [ ! -d "$env_root" ]; then
-            echo "Spack ${{ matrix.spack-version }} isn't installed on ${{ matrix.target }}, so there is nothing to clean up"
+            echo "Spack ${{ matrix.install.spack-version }} isn't installed on ${{ matrix.install.target }}"
             exit 0
           fi
 
           # Enable spack
           module use ${{ vars.ADMIN_MODULES_DIR }}
-          module load spack/${{ matrix.spack-version }} || exit 1
+          module load spack/${{ matrix.install.spack-version }} || exit 1
 
           rc=0
 
@@ -185,9 +185,9 @@ jobs:
           spack gc --except-any-environment --keep-build-dependencies --yes-to-all || rc=1
 
           # Custom scopes cleanup (like restricted scopes, etc)
-          target=${{ matrix.target }}
+          target=${{ matrix.install.target }}
           lowercase_target="${target,,}"
-          scopes=$(find ${{ steps.path.outputs.spack-config }}/custom/cd/v${{ matrix.spack-version }}/${lowercase_target} -mindepth 1 -maxdepth 1 -type d -printf '%p ')
+          scopes=$(find ${{ steps.path.outputs.spack-config }}/custom/cd/v${{ matrix.install.spack-version }}/${lowercase_target} -mindepth 1 -maxdepth 1 -type d -printf '%p ')
           for scope in $scopes; do
             spack --config-scope $scope gc --except-any-environment --keep-build-dependencies --yes-to-all || rc=1
           done
@@ -197,4 +197,4 @@ jobs:
 
       - name: Undeploy Status Notifier
         if: failure()
-        run: echo '::error::Deployments of PR ${{ github.event.pull_request.number }} (${{ fromJson(needs.setup.outputs.patterns)[matrix.spack-version] }}) could not be removed from ${{ matrix.target }} Prerelease, found in ${{ steps.path.outputs.spack-environment-root }}. Please check manually.'
+        run: echo '::error::Deployments of PR ${{ github.event.pull_request.number }} (${{ matrix.install.patterns }}) could not be removed from ${{ matrix.install.target }} Prerelease, found in ${{ steps.path.outputs.spack-environment-root }}. Please check manually.'
