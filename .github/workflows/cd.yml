@@ -167,6 +167,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Import Commit-Signing Key
         uses: crazy-max/ghaction-import-gpg@01dd5d3ca463c7f10f7f4f7b4f177225ac661ee4  # v6.1.0
@@ -183,9 +185,16 @@ jobs:
       - name: Push Tag
         env:
           TAG: ${{ needs.get-deployment-version.outputs.version }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          git tag ${{ env.TAG }} -m "Deployment of ${{ inputs.model }} ${{ env.TAG }} via build-cd 'cd.yml' workflow"
+          if [[ "$(git rev-parse ${{ env.TAG }}^{})" == "$(git rev-parse HEAD)" ]]; then
+            echo "::notice::Skipping tag ${{ env.TAG }} creation for this run as a tag already exists at this commit (created by an earlier run)."
+            exit 0
+          fi
+
+          git tag ${{ env.TAG }} -m "Deployment of ${{ inputs.model }} ${{ env.TAG }} via ${{ env.RUN_URL }}"
           git push --tags
+          echo "::notice::Tag ${{ env.TAG }} created."
 
   deploy-release:
     name: Deploy Release
@@ -280,6 +289,7 @@ jobs:
           body_path: ${{ env.TEMPLATED_RELEASE_BODY_PATH }}
           generate_release_notes: true
           fail_on_unmatched_files: true
+          append_body: true
           files: |
             ${{ env.METADATA_PATH }}/*.spack.yaml
             ${{ env.METADATA_PATH }}/*.spack.lock
