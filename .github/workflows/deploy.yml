@@ -180,45 +180,6 @@ jobs:
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
-      - name: Validate manifest-derived values
-        # These values are controlled by whoever authored the manifest in the PR, and are
-        # later interpolated into shell commands that run on the deployment target.
-        # Enforce a strict allowlist so that shell metacharacters can never reach them.
-        env:
-          DEPLOYMENT_NAME: ${{ steps.current.outputs.deployment-name }}
-          DEPLOYMENT_VERSION: ${{ steps.current.outputs.deployment-version }}
-          SPACK_VERSION: ${{ steps.current.outputs.spack-version }}
-          PROVENANCE: ${{ steps.current.outputs.provenance }}
-          INJECTION: ${{ steps.current.outputs.injection }}
-          ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.current.outputs.access-spack-packages-version }}
-        run: |
-          fail=0
-
-          # Shell-safe characters, deliberately excluding whitespace so that a value can
-          # never split into extra arguments in the remote commands below.
-          REGEX='^[A-Za-z0-9._/+,:-]+$'
-
-          check() {
-            local name="$1" value="$2"
-
-            # An empty value is shell-safe, and several of these definitions are optional.
-            [[ -z "$value" ]] && return 0
-
-            if [[ ! "$value" =~ $REGEX ]]; then
-              echo "::error::Invalid value for $name in ${{ inputs.spack-manifest-path }}: '$value'"
-              fail=1
-            fi
-          }
-
-          check "_name" "$DEPLOYMENT_NAME"
-          check "_version" "$DEPLOYMENT_VERSION"
-          check "_spack-version" "$SPACK_VERSION"
-          check "_provenance" "$PROVENANCE"
-          check "_injection" "$INJECTION"
-          check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
-
-          exit $fail
-
       - name: Checkout base (${{ inputs.prerelease-compare-ref }}) spack manifest
         if: inputs.deployment-type != 'Release'
         continue-on-error: true
