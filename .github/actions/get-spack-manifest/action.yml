@@ -104,8 +104,8 @@ runs:
       # later interpolated into shell commands that run on the deployment target.
       # Enforce a strict allowlist so that shell metacharacters can never reach them.
       env:
-        DEPLOYMENT_NAME: ${{ steps.defs.outputs.deployment-name }}
-        DEPLOYMENT_VERSION: ${{ steps.defs.outputs.deployment-version }}
+        DEPLOYMENT_NAME: ${{ steps.defs.outputs.name }}
+        DEPLOYMENT_VERSION: ${{ steps.defs.outputs.version }}
         SPACK_VERSION: ${{ steps.defs.outputs.spack-version }}
         HPCS: ${{ steps.defs.outputs.hpcs }}
         PROVENANCE: ${{ steps.defs.outputs.provenance }}
