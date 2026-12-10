@@ -73,6 +73,13 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: build-cd
 
+      - name: Validate ACCESS-NRI spack manifest restrictions
+        uses: access-nri/schema/.github/actions/validate-with-schema@main
+        with:
+          schema-version: ${{ inputs.spack-manifest-schema-version }}
+          schema-location: ${{ inputs.spack-manifest-schema-path }}
+          data-location: ${{ inputs.spack-manifest-path }}
+
       - name: Get manifest
         id: manifest
         uses: ./build-cd/.github/actions/get-spack-manifest
@@ -193,8 +200,6 @@ jobs:
       deployment-version: ${{ needs.get-deployment-version.outputs.version }}
       spack-manifest-path: ${{ inputs.spack-manifest-path }}
       expected-root-spec-name: ${{ needs.init.outputs.deployment-name }}
-      spack-manifest-schema-path: ${{ inputs.spack-manifest-schema-path }}
-      spack-manifest-schema-version: ${{ inputs.spack-manifest-schema-version }}
     secrets: inherit
     permissions:
       contents: write

@@ -46,27 +46,6 @@ on:
         description: |
           The expected overarching spack bundle that contains all other packages, set in the caller repository.
           Usually .spack.specs[0] in the manifest, but draft PRs can override this.
-      spack-manifest-draft-schema-path:
-        type: string
-        required: false
-        default: au.org.access-nri/model/spack/environment/deployment
-        description: |
-          The path to the draft Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
-      spack-manifest-draft-schema-version:
-        type: string
-        required: false
-        description: |
-          The version of the draft Spack manifest schema to use for validation, from the ACCESS-NRI/schema repository.
-      spack-manifest-schema-path:
-        type: string
-        required: true
-        description: |
-          The path to the Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
-      spack-manifest-schema-version:
-        type: string
-        required: true
-        description: |
-          The version of the Spack manifest schema to use for validation, from the ACCESS-NRI/schema repository.
     outputs:
       general-metadata-artifact-glob:
         value: ${{ jobs.deployment.outputs.general-metadata-artifact-glob }}
@@ -194,13 +173,6 @@ jobs:
           repository: access-nri/build-cd
           ref: ${{ job.workflow_sha }}
           path: build-cd
-
-      - name: Validate ACCESS-NRI spack manifest restrictions
-        uses: access-nri/schema/.github/actions/validate-with-schema@main
-        with:
-          schema-version: ${{ env.IS_NOT_DRAFT == 'true' && inputs.spack-manifest-schema-version || inputs.spack-manifest-draft-schema-version }}
-          schema-location: ${{ env.IS_NOT_DRAFT == 'true' && inputs.spack-manifest-schema-path || inputs.spack-manifest-draft-schema-path }}
-          data-location: ${{ inputs.spack-manifest-path }}
 
       - name: Get current (${{ inputs.deployment-ref }}) manifest info
         id: current
