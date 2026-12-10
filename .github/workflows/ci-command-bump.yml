@@ -1,24 +1,12 @@
 # Copyright 2026 ACCESS-NRI and contributors.
 # SPDX-License-Identifier: Apache-2.0
-name: Comment Command
-run-name: ${{ inputs.model }} Comment Command
-
+name: Bump
 # NOTE: This workflow requires:
 # permissions.contents:write
 # permissions.pull-requests:write
 
 on:
   workflow_call:
-    inputs:
-      model:
-        type: string
-        required: true
-        description: The model that is being tested and deployed
-      spack-manifest-path:
-        type: string
-        required: false
-        default: spack.yaml
-        description: Path the the spack manifest in the caller
   # Callers usually have the trigger:
   # issue_comment:
   #   types:
@@ -29,7 +17,7 @@ env:
 jobs:
   bump-version:
     name: Bump spack.yaml
-    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '!bump')
+    if: github.event.issue.pull_request
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -61,28 +49,50 @@ jobs:
 
       - name: Get branch from issue
         id: issue
-        # We have to do a bit more interrogation of the issue number to get the branch name to check out
-        run: echo "branch=$(gh pr view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json headRefName --jq .headRefName)" >> $GITHUB_OUTPUT
+        # We have to do a bit more interrogation of the issue number to get the branch name to check out, and the base branch
+        run: |
+          echo "source-branch=$(gh pr view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json headRefName --jq .headRefName)" >> $GITHUB_OUTPUT
+          echo "base-branch=$(gh pr view ${{ github.event.issue.number }} --repo ${{ github.repository }} --json baseRefName --jq .baseRefName)" >> $GITHUB_OUTPUT
 
       - uses: actions/checkout@v6
         with:
-          ref: ${{ steps.issue.outputs.branch }}
+          ref: ${{ steps.issue.outputs.source-branch }}
           fetch-depth: 0
           fetch-tags: true
           token: ${{ secrets.GH_COMMIT_CHECK_TOKEN }}
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
+      - name: Get PR merge-base
+        id: merge-base
+        env:
+          BASE_REF: ${{ steps.issue.outputs.base-branch }}
+        run: echo "sha=$(git merge-base "origin/$BASE_REF" HEAD)" >> $GITHUB_OUTPUT
 
-      - name: Original version
-        id: original
-        uses: ./build-cd/.github/actions/get-spack-manifest
+      - name: Find modified spack.yaml manifests
+        # Since this workflow is running on issue_comment, this action doesn't know anything about the PR we've
+        # actually checked out. It assumes that sha: HEAD, but we need to give it the base branching point as base_sha
+        id: manifests
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
         with:
-          spack-manifest-path: ${{ inputs.spack-manifest-path }}
+          files: '**/spack.yaml'
+          base_sha: ${{ steps.merge-base.outputs.sha }}
+
+      - name: Check for changed files
+        if: steps.manifests.outputs.any_changed != 'true'
+        run: |
+          echo "::warning::No spack.yaml has been modified in this PR, unable to bump. Please commit changes to manifests first, then run !bump."
+          exit 1
+
+      - name: Get latest version across all manifests
+        id: latest
+        run: |
+          all_manifests=$(git ls-files -- "spack.yaml" "**/spack.yaml")
+          # Output all _versions for all spack.yamls
+          yq ea '[.spack.definitions[] | select(has("_version")) | "\(filename): \(._version[0])"][]' $all_manifests
+
+          # Get the latest version of all manifests in the repository
+          latest_version=$(yq ea '[.spack.definitions[] | select(has("_version")) | ._version[0]] | max' $all_manifests)
+
+          echo "version=$latest_version" >> $GITHUB_OUTPUT
 
       - name: Setup
         id: setup
@@ -92,7 +102,7 @@ jobs:
         env:
           # Untrusted input - must never be interpolated directly into the script below
           COMMENT_BODY: ${{ github.event.comment.body }}
-          ORIGINAL_VERSION: ${{ steps.original.outputs.deployment-version }}
+          LATEST_VERSION: ${{ steps.latest.outputs.version }}
         run: |
           if [[ "${{ contains(github.event.comment.body, 'major') }}" == "true" ]]; then
             # Compare the current date (year-month) with the latest git tag (year-month)
@@ -112,11 +122,11 @@ jobs:
               echo "version=${tag_date}" >> $GITHUB_OUTPUT
               echo "bump=major" >> $GITHUB_OUTPUT
             else
-              echo "version=$ORIGINAL_VERSION" >> $GITHUB_OUTPUT
+              echo "version=$LATEST_VERSION" >> $GITHUB_OUTPUT
               echo "bump=current" >> $GITHUB_OUTPUT
             fi
           elif [[ "${{ contains(github.event.comment.body, 'minor')}}" == "true" ]]; then
-            echo "version=$ORIGINAL_VERSION" >> $GITHUB_OUTPUT
+            echo "version=$LATEST_VERSION" >> $GITHUB_OUTPUT
             echo "bump=minor" >> $GITHUB_OUTPUT
           else
             echo "::warning::Usage: '!bump [major|minor]', got '$COMMENT_BODY'"
@@ -145,32 +155,34 @@ jobs:
 
       - name: Update, Commit and Push the Bump
         env:
-          ORIGINAL_VERSION: ${{ steps.original.outputs.deployment-version }}
           NEW_VERSION: ${{ steps.bump.outputs.after }}
         run: |
-          # Substituting via `sed` on the `_version` line only, rather than assigning with `yq` as `yq` doesn't handle this correctly.
-          # This finds lines that start with '- _version:', and substitutes the original version (escaping regex '.') with the new version.
-          sed -i -E "/^[[:space:]]*-[[:space:]]*_version:/s/${ORIGINAL_VERSION//./\\.}/${NEW_VERSION}/" ${{ inputs.spack-manifest-path }}
+          # Substituting via `sed` on the `_version` line only, rather than assigning with `yq` as `yq` reformats the whole file.
+          # This finds lines that start with '- _version:', and substitutes the original version with the new version.
+          sed -i -E "/^[[:space:]]*-[[:space:]]*_version:/s/\[[[:alnum:].]+\]/\[${NEW_VERSION}\]/" ${{ steps.manifests.outputs.all_changed_files }}
 
           # Validate that the new version was set appropriately.
-          if [[ "$(yq '.spack.definitions[] | select(has("_version")) | ._version[0]' ${{ inputs.spack-manifest-path }})" != "$NEW_VERSION" ]]; then
-            echo "::error::Failed to update the _version reserved definition in ${{ inputs.spack-manifest-path }}"
-            exit 1
-          fi
+          for manifest in ${{ steps.manifests.outputs.all_changed_files }}; do
+            if [[ "$(yq '.spack.definitions[] | select(has("_version")) | ._version[0]' $manifest)" != "$NEW_VERSION" ]]; then
+              echo "::error::Failed to update the _version reserved definition in $manifest"
+              error=1
+            fi
+          done
+          [ -n "$error" ] && exit 1 || true
 
-          git add ${{ inputs.spack-manifest-path }}
-          git commit -m "${{ inputs.spack-manifest-path }}: Updated deployment version from ${{ steps.original.outputs.deployment-version }} to ${{ steps.bump.outputs.after }}"
+          git add ${{ steps.manifests.outputs.all_changed_files }}
+          git commit -m "Updated deployment version to ${{ steps.bump.outputs.after }} in ${{ steps.manifests.outputs.all_changed_files }}"
           git push
 
       - name: Success Notifier
         uses: access-nri/actions/.github/actions/pr-comment@main
         with:
           comment: |
-            :white_check_mark: ${{ inputs.spack-manifest-path }} version bumped from `${{ steps.original.outputs.deployment-version }}` to `${{ steps.bump.outputs.after }}` :white_check_mark:
+            :white_check_mark: Version bumped to `${{ steps.bump.outputs.after }}` for ${{ steps.manifests.outputs.all_changed_files }} :white_check_mark:
 
       - name: Failure Notifier
         if: failure()
         uses: access-nri/actions/.github/actions/pr-comment@main
         with:
           comment: |
-            :x: Failed to bump version or commit changes to ${{ inputs.spack-manifest-path }}, see ${{ env.RUN_URL }} :x:
+            :x: Failed to bump version or commit changes to manifests, see ${{ env.RUN_URL }} :x:

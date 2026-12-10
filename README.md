@@ -125,9 +125,9 @@ Comment Commands are a ChatOps-style interface to repository functions in Model 
 !bump [major|minor]
 ```
 
-This Comment Command bumps a models release version, so one does not have to edit the `spack.yaml` themselves.
+This Comment Command bumps a models release version, so one does not have to update modified `spack.yaml`s themselves.
 
-It bumps the `spack.yaml` model version (of the form `YEAR.MONTH.MINOR`, where `YEAR.MONTH` is considered the `MAJOR` portion) and commits the result to the PR branch.
+It bumps the `spack.yaml`s model version (of the form `YEAR.MONTH.MINOR`, where `YEAR.MONTH` is considered the `MAJOR` portion) and commits the result to the PR branch.
 
 ### `!redeploy`
 
