@@ -120,13 +120,6 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.ref }}
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Validate auto configs PR configuration
         uses: access-nri/schema/.github/actions/validate-with-schema@main
         with:
@@ -167,7 +160,7 @@ jobs:
 
       - name: Get caller deployment name
         id: manifest
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -205,13 +198,6 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.configs-repo-token }}
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          path: build-cd
-          ref: ${{ job.workflow_sha }}
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -235,7 +221,7 @@ jobs:
 
       - name: Get previous deployments in PR
         id: previous-deployments
-        uses: ./build-cd/.github/actions/get-pr-deployments
+        uses: $/.github/actions/get-pr-deployments
         with:
           pr: ${{ github.event.issue.number }}
           token: ${{ github.token }}
