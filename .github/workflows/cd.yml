@@ -66,13 +66,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Validate ACCESS-NRI spack manifest restrictions
         uses: access-nri/schema/.github/actions/validate-with-schema@main
         with:
@@ -82,7 +75,7 @@ jobs:
 
       - name: Get manifest
         id: manifest
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -111,24 +104,13 @@ jobs:
       matrix:
         target: ${{ fromJson(needs.init.outputs.targets) }}
     env:
-      build-cd-config-settings-json-path: latest-build-cd/config/settings.json
+      build-cd-config-settings-json-path: config/settings.json
     steps:
       - uses: actions/checkout@v6
-        # This checkout is to get the current HEAD of build-cd to get
-        # the most up-to-date settings.json for validation
         with:
           repository: access-nri/build-cd
-          path: latest-build-cd
 
-      - uses: actions/checkout@v6
-        # This checkout is used to call the next steps custom action, at
-        # the same commit the workflow is running.
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
-      - uses: ./build-cd/.github/actions/validate-deployment-settings
+      - uses: $/.github/actions/validate-deployment-settings
         with:
           settings-path: ${{ env.build-cd-config-settings-json-path }}
           target: ${{ matrix.target }}
@@ -144,16 +126,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Get Deployment Version
         id: manifest
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -211,7 +186,7 @@ jobs:
     strategy:
       matrix:
         target: ${{ fromJson(needs.init.outputs.targets) }}
-    uses: ./.github/workflows/deploy.yml
+    uses: $/.github/workflows/deploy.yml
     with:
       deployment-target: ${{ matrix.target }}
       deployment-ref: ${{ github.ref_name }}

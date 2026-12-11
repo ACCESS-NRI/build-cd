@@ -124,16 +124,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ matrix.install.target }} Prerelease
     steps:
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Get ${{ matrix.install.target }} Remote Paths
         id: path
-        uses: ./build-cd/.github/actions/get-deploy-paths
+        uses: $/.github/actions/get-deploy-paths
         with:
           spack-installs-root-path: ${{ vars.SPACK_INSTALLS_ROOT_LOCATION }}
           spack-version: ${{ matrix.install.spack-version }}

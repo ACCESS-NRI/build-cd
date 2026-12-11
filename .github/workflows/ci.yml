@@ -131,16 +131,9 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.head }}
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Get previous PR deployments
         id: previous-deploys
-        uses: ./build-cd/.github/actions/get-pr-deployments
+        uses: $/.github/actions/get-pr-deployments
         with:
           pr: ${{ env.PR_NUMBER }}
 
@@ -167,7 +160,7 @@ jobs:
 
       - name: Get Deployment Name from Spack Manifest
         id: manifest
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -229,7 +222,7 @@ jobs:
       matrix:
         # Example: ['Gadi', 'Setonix', ...]
         target: ${{ fromJson(needs.init.outputs.targets) }}
-    uses: ./.github/workflows/deploy.yml
+    uses: $/.github/workflows/deploy.yml
     with:
       deployment-target: ${{ matrix.target }}
       deployment-ref: ${{ needs.init.outputs.head-ref }}

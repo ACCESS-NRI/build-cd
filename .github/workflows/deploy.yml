@@ -167,16 +167,9 @@ jobs:
           fetch-depth: 0
           ref: ${{ inputs.deployment-ref }}
 
-      - name: Checkout build-cd
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: Get current (${{ inputs.deployment-ref }}) manifest info
         id: current
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -202,7 +195,7 @@ jobs:
       - name: Get base root spec version
         id: base
         if: inputs.deployment-type != 'Release' && steps.checkout-base-spack.outcome != 'failure'
-        uses: ./build-cd/.github/actions/get-spack-manifest
+        uses: $/.github/actions/get-spack-manifest
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
@@ -311,18 +304,9 @@ jobs:
           repository: access-nri/build-cd
           path: latest-build-cd
 
-      - name: 'build-cd: Checkout build-cd for custom action'
-        # This checkout is used to call the next steps custom action, at
-        # the same commit the workflow is running.
-        uses: actions/checkout@v6
-        with:
-          repository: access-nri/build-cd
-          ref: ${{ job.workflow_sha }}
-          path: build-cd
-
       - name: 'build-cd: Validate config/settings.json'
         id: settings
-        uses: ./build-cd/.github/actions/validate-deployment-settings
+        uses: $/.github/actions/validate-deployment-settings
         with:
           settings-path: ${{ env.build-cd-config-settings-json-path }}
           target: ${{ inputs.deployment-target }}
@@ -410,7 +394,7 @@ jobs:
 
       - name: Get ${{ inputs.deployment-target }} ${{ inputs.deployment-type }} Remote Paths
         id: path
-        uses: ./build-cd/.github/actions/get-deploy-paths
+        uses: $/.github/actions/get-deploy-paths
         with:
           spack-installs-root-path: ${{ vars.SPACK_INSTALLS_ROOT_LOCATION }}
           spack-version: ${{ needs.check-spack-yaml.outputs.spack-version }}
