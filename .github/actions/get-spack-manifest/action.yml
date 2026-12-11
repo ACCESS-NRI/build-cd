@@ -21,6 +21,10 @@ outputs:
     description: |
       The Spack version as specified in the reserved definition _spack-version, in the spack manifest file.
     value: ${{ steps.defs.outputs.spack-version }}
+  hpcs:
+    description: |
+      The list of HPC targets to install the manifest into
+    value: ${{ steps.defs.outputs.hpcs }}
   access-spack-packages-version:
     description: |
       The version of the access-spack-packages repo as specified in the spack.repos section of the spack manifest file.
@@ -64,6 +68,7 @@ runs:
         name = defs.get("name")
         version = defs.get("version")
         spack_version = defs.get("spack-version")
+        hpcs = defs.get_list("hpcs")
         provenance = defs.get_list("provenance")
         # Packages eligible for injection are both the packages needed for provenance and additional injection packages
         injection = defs.get_list("provenance") + defs.get_list("injection", default=[])
@@ -72,6 +77,7 @@ runs:
           o.write(f"name={name}\n")
           o.write(f"version={version}\n")
           o.write(f"spack-version={spack_version}\n")
+          o.write(f"hpcs={",".join(hpcs)}\n")
           o.write(f"provenance={",".join(provenance)}\n")
           o.write(f"injection={",".join(injection)}\n")
 
@@ -98,9 +104,10 @@ runs:
       # later interpolated into shell commands that run on the deployment target.
       # Enforce a strict allowlist so that shell metacharacters can never reach them.
       env:
-        DEPLOYMENT_NAME: ${{ steps.defs.outputs.deployment-name }}
-        DEPLOYMENT_VERSION: ${{ steps.defs.outputs.deployment-version }}
+        DEPLOYMENT_NAME: ${{ steps.defs.outputs.name }}
+        DEPLOYMENT_VERSION: ${{ steps.defs.outputs.version }}
         SPACK_VERSION: ${{ steps.defs.outputs.spack-version }}
+        HPCS: ${{ steps.defs.outputs.hpcs }}
         PROVENANCE: ${{ steps.defs.outputs.provenance }}
         INJECTION: ${{ steps.defs.outputs.injection }}
         ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.repos.outputs.access-spack-packages-version }}
@@ -127,6 +134,7 @@ runs:
         check "_name" "$DEPLOYMENT_NAME"
         check "_version" "$DEPLOYMENT_VERSION"
         check "_spack-version" "$SPACK_VERSION"
+        check "_hpcs" "$HPCS"
         check "_provenance" "$PROVENANCE"
         check "_injection" "$INJECTION"
         check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
