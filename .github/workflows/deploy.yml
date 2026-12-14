@@ -456,6 +456,7 @@ jobs:
           sparse-checkout: |
             /${{ inputs.spack-manifest-path }}
             /config/
+            /.github/build-cd/config
           sparse-checkout-cone-mode: false
 
       - name: Checkout build-cd
