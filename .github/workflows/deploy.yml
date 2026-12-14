@@ -502,6 +502,10 @@ jobs:
           # Create and activate environment
           spack env activate ${{ needs.check-spack-yaml.outputs.spack-env-name }}
 
+          echo "::group::Spack Config Blame Output"
+          spack config blame
+          echo "::endgroup::"
+
           # Finally, install the spack manifest
           spack --debug install --fail-fast --fresh ${{ vars.SPACK_INSTALL_ADDITIONAL_ARGS }} || exit $?
 
