@@ -59,7 +59,7 @@ jobs:
 
       - name: Validate Deployment Settings
         id: validate
-        uses: ./.github/actions/validate-deployment-settings
+        uses: $/.github/actions/validate-deployment-settings
         with:
           settings-path: ${{ env.CONFIG_SETTINGS_PATH }}
           target: ${{ matrix.target }}
