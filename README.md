@@ -73,7 +73,7 @@ Model Deployment Repositories can use `build-cd` workflows via:
 
 ## Entrypoint Workflows
 
-These are called directly by Model Deployment Repositories - `ci.yml`, `ci-comment.yml`, `ci-closed.yml` and `cd.yml`.
+These are called directly by Model Deployment Repositories - `ci.yml`, `ci-command-bump.yml`, `ci-closed.yml` and `cd.yml`.
 
 ### `ci.yml` - PR Prerelease Deployment Entrypoint
 
@@ -81,7 +81,7 @@ This entrypoint is used to deploy (and [`!redeploy`](#redeploy)) Prereleases as 
 
 It sets up configuring and parallelizing deployments based on HPC target.
 
-### `ci-comment.yml`- PR `!bump` Comment Command Entrypoint
+### `ci-command-bump.yml`- PR `!bump` Comment Command Entrypoint
 
 This entrypoint is used to handle the `!bump` Comment Command, which updates, commits and pushes the version of the model automatically.
 

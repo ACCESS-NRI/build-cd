@@ -220,18 +220,14 @@ jobs:
 
       - name: Same Model Version Failure Notifier
         if: failure() && steps.version-modified.outcome == 'failure'
-        # TODO: We don't yet support bumping files outside of ./spack.yaml, so this is a temporary solution.
-        env:
-          BUMP_COMMENT_BODY: |-
-            Alternatively, comment the following to have it updated and committed automatically:
-              * `!bump major` for feature releases
-              * `!bump minor` for bugfixes
         uses: access-nri/actions/.github/actions/pr-comment@main
         with:
           comment: |
               The model version in the `${{ inputs.spack-manifest-path }}` has not been updated.
               You can update it manually.
-              ${{ inputs.spack-manifest-path != './spack.yaml' && env.BUMP_COMMENT_BODY || '' }}
+              Alternatively, comment the following to have it updated and committed automatically:
+                * `!bump major` for feature releases
+                * `!bump minor` for bugfixes
 
       - name: Set Spack Env Name String
         id: get-env-name

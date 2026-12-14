@@ -17,7 +17,7 @@ env:
 jobs:
   bump-version:
     name: Bump spack.yaml
-    if: github.event.issue.pull_request
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '!bump')
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
@@ -89,8 +89,10 @@ jobs:
           # Output all _versions for all spack.yamls
           yq ea '[.spack.definitions[] | select(has("_version")) | "\(filename): \(._version[0])"][]' $all_manifests
 
-          # Get the latest version of all manifests in the repository
-          latest_version=$(yq ea '[.spack.definitions[] | select(has("_version")) | ._version[0]] | max' $all_manifests)
+          latest_version=$(yq ea '[.spack.definitions[] | select(has("_version")) | ._version[0]][]' $all_manifests \
+            | sort --version-sort \
+            | tail -n 1
+          )
 
           echo "version=$latest_version" >> $GITHUB_OUTPUT
 
