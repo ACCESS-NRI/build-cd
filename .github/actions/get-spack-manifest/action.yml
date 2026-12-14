@@ -1,7 +1,7 @@
 # Copyright 2026 ACCESS-NRI and contributors.
 # SPDX-License-Identifier: Apache-2.0
 name: Get Spack Manifest Information
-description: Action that returns information about a Spack manifest file
+description: Action that returns validated information about a Spack manifest file
 author: Tommy Gatti
 inputs:
   spack-manifest-path:
@@ -92,3 +92,43 @@ runs:
 
         with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
           o.write(f"access-spack-packages-version={access_spack_packages_version}\n")
+
+    - name: Validate manifest-derived values
+      # These values are controlled by whoever authored the manifest in the PR, and are
+      # later interpolated into shell commands that run on the deployment target.
+      # Enforce a strict allowlist so that shell metacharacters can never reach them.
+      env:
+        DEPLOYMENT_NAME: ${{ steps.defs.outputs.deployment-name }}
+        DEPLOYMENT_VERSION: ${{ steps.defs.outputs.deployment-version }}
+        SPACK_VERSION: ${{ steps.defs.outputs.spack-version }}
+        PROVENANCE: ${{ steps.defs.outputs.provenance }}
+        INJECTION: ${{ steps.defs.outputs.injection }}
+        ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.repos.outputs.access-spack-packages-version }}
+      shell: bash
+      run: |
+        fail=0
+
+        # Shell-safe characters, deliberately excluding whitespace so that a value can
+        # never split into extra arguments in the remote commands below.
+        REGEX='^[A-Za-z0-9._/+,:-]+$'
+
+        check() {
+          local name="$1" value="$2"
+
+          # An empty value is shell-safe, and several of these definitions are optional.
+          [[ -z "$value" ]] && return 0
+
+          if [[ ! "$value" =~ $REGEX ]]; then
+            echo "::error::Invalid value for $name in ${{ inputs.spack-manifest-path }}: '$value'"
+            fail=1
+          fi
+        }
+
+        check "_name" "$DEPLOYMENT_NAME"
+        check "_version" "$DEPLOYMENT_VERSION"
+        check "_spack-version" "$SPACK_VERSION"
+        check "_provenance" "$PROVENANCE"
+        check "_injection" "$INJECTION"
+        check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
+
+        exit $fail
