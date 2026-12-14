@@ -187,7 +187,7 @@ jobs:
           TAG: ${{ needs.get-deployment-version.outputs.version }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [[ "$(git rev-parse ${{ env.TAG }}^{})" == "$(git rev-parse HEAD)" ]]; then
+          if [[ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit})" == "$(git rev-parse HEAD)" ]]; then
             echo "::notice::Skipping tag ${{ env.TAG }} creation for this run as a tag already exists at this commit (created by an earlier run)."
             exit 0
           fi
@@ -237,6 +237,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TEMPLATED_RELEASE_BODY_PATH: /opt/release-body.md
+      RELEASE_ASSETS_PATH: /opt/release-assets
     steps:
       - name: Checkout build-cd
         uses: actions/checkout@v6
@@ -281,6 +282,27 @@ jobs:
             --deployment-outputs ${{ env.OUTPUTS_PATH }} \
             --output ${{ env.TEMPLATED_RELEASE_BODY_PATH }}
 
+      - name: Name Release Assets by Manifest
+        # Every manifest deployed in a Release produces <target>.spack.{yaml,lock,location}, and the release action
+        # replaces existing assets with the same name. So manifests in subdirectories have their directory added,
+        # eg. 'ad/spack.yaml' -> 'Gadi.ad.spack.lock'.
+        env:
+          SPACK_MANIFEST_PATH: ${{ inputs.spack-manifest-path }}
+        run: |
+          manifest_dir=$(dirname "$SPACK_MANIFEST_PATH")
+          mkdir -p "$RELEASE_ASSETS_PATH"
+
+          for file in "$METADATA_PATH"/*.spack.{yaml,lock,location}; do
+            name=$(basename "$file")
+            if [[ "$manifest_dir" != "." ]]; then
+              # <target>.spack.* -> <target>.<'.'-separated manifest-dir>.spack.*
+              name="${name%%.*}.${manifest_dir//\//.}.${name#*.}"
+            fi
+            cp "$file" "$RELEASE_ASSETS_PATH/$name"
+          done
+
+          ls -l "$RELEASE_ASSETS_PATH"
+
       - name: Create Release
         uses: softprops/action-gh-release@69320dbe05506a9a39fc8ae11030b214ec2d1f87  # v2.0.5
         with:
@@ -290,10 +312,7 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           append_body: true
-          files: |
-            ${{ env.METADATA_PATH }}/*.spack.yaml
-            ${{ env.METADATA_PATH }}/*.spack.lock
-            ${{ env.METADATA_PATH }}/*.spack.location
+          files: ${{ env.RELEASE_ASSETS_PATH }}/*
 
   build-db:
     name: Build DB Metadata Upload
