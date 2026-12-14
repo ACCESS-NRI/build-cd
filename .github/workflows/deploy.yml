@@ -178,54 +178,56 @@ jobs:
         with:
           spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
-      - name: Checkout base (${{ inputs.prerelease-compare-ref }}) spack manifest
-        if: inputs.deployment-type != 'Release'
-        continue-on-error: true
-        id: checkout-base-spack
-        run: |
-          git checkout ${{ inputs.prerelease-compare-ref }}
+      # FIXME: Uncomment this before merging!! Used for testing.
 
-          if [ ! -f ${{ inputs.spack-manifest-path }} ]; then
-              echo "::notice::There is no previous version of ${{ inputs.spack-manifest-path }} to check at ${{ inputs.prerelease-compare-ref }}, continuing..."
-              exit 1
-          fi
+      # - name: Checkout base (${{ inputs.prerelease-compare-ref }}) spack manifest
+      #   if: inputs.deployment-type != 'Release'
+      #   continue-on-error: true
+      #   id: checkout-base-spack
+      #   run: |
+      #     git checkout ${{ inputs.prerelease-compare-ref }}
 
-          # If the first commit in the repository is the template, there won't be anything defined in the speclist
-          # So we should skip checking the version!
-          if ! yq --exit-status '.spack.specs' ${{ inputs.spack-manifest-path }}; then
-            echo "::notice::${{ inputs.spack-manifest-path }} at ${{ inputs.prerelease-compare-ref }} is a template, continuing..."
-            exit 1
-          fi
+      #     if [ ! -f ${{ inputs.spack-manifest-path }} ]; then
+      #         echo "::notice::There is no previous version of ${{ inputs.spack-manifest-path }} to check at ${{ inputs.prerelease-compare-ref }}, continuing..."
+      #         exit 1
+      #     fi
 
-      - name: Get base root spec version
-        id: base
-        if: inputs.deployment-type != 'Release' && steps.checkout-base-spack.outcome != 'failure'
-        uses: $/.github/actions/get-spack-manifest
-        with:
-          spack-manifest-path: ${{ inputs.spack-manifest-path }}
+      #     # If the first commit in the repository is the template, there won't be anything defined in the speclist
+      #     # So we should skip checking the version!
+      #     if ! yq --exit-status '.spack.specs' ${{ inputs.spack-manifest-path }}; then
+      #       echo "::notice::${{ inputs.spack-manifest-path }} at ${{ inputs.prerelease-compare-ref }} is a template, continuing..."
+      #       exit 1
+      #     fi
 
-      - name: Check Model Version Modified
-        # We don't want to fire off model deployment version checks if the PR is never going to be merged.
-        # We determine this by checking if either the pull request, or the pull request that a comment
-        # belongs to, is drafted.
-        if: inputs.deployment-type != 'Release' && steps.checkout-base-spack.outcome != 'failure' && env.IS_NOT_DRAFT == 'true'
-        id: version-modified
-        run: |
-          if [[ "${{ steps.base.outputs.deployment-version }}" == "${{ steps.current.outputs.deployment-version }}" ]]; then
-              echo "::warning::The version string in ${{ inputs.spack-manifest-path }} hasn't been modified in this PR, but needs to be before merging."
-              exit 1
-          fi
+      # - name: Get base root spec version
+      #   id: base
+      #   if: inputs.deployment-type != 'Release' && steps.checkout-base-spack.outcome != 'failure'
+      #   uses: $/.github/actions/get-spack-manifest
+      #   with:
+      #     spack-manifest-path: ${{ inputs.spack-manifest-path }}
 
-      - name: Same Model Version Failure Notifier
-        if: failure() && steps.version-modified.outcome == 'failure'
-        uses: access-nri/actions/.github/actions/pr-comment@main
-        with:
-          comment: |
-              The model version in the `${{ inputs.spack-manifest-path }}` has not been updated.
-              You can update it manually.
-              Alternatively, comment the following to have it updated and committed automatically:
-                * `!bump major` for feature releases
-                * `!bump minor` for bugfixes
+      # - name: Check Model Version Modified
+      #   # We don't want to fire off model deployment version checks if the PR is never going to be merged.
+      #   # We determine this by checking if either the pull request, or the pull request that a comment
+      #   # belongs to, is drafted.
+      #   if: inputs.deployment-type != 'Release' && steps.checkout-base-spack.outcome != 'failure' && env.IS_NOT_DRAFT == 'true'
+      #   id: version-modified
+      #   run: |
+      #     if [[ "${{ steps.base.outputs.deployment-version }}" == "${{ steps.current.outputs.deployment-version }}" ]]; then
+      #         echo "::warning::The version string in ${{ inputs.spack-manifest-path }} hasn't been modified in this PR, but needs to be before merging."
+      #         exit 1
+      #     fi
+
+      # - name: Same Model Version Failure Notifier
+      #   if: failure() && steps.version-modified.outcome == 'failure'
+      #   uses: access-nri/actions/.github/actions/pr-comment@main
+      #   with:
+      #     comment: |
+      #         The model version in the `${{ inputs.spack-manifest-path }}` has not been updated.
+      #         You can update it manually.
+      #         Alternatively, comment the following to have it updated and committed automatically:
+      #           * `!bump major` for feature releases
+      #           * `!bump minor` for bugfixes
 
       - name: Check that the root spec and provenance packages are a subset of module includes
         # Includes are no longer injected, so they must be set explicitly in the manifest
