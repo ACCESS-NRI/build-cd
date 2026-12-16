@@ -1,14 +1,11 @@
 # Copyright 2026 ACCESS-NRI and contributors.
 # SPDX-License-Identifier: Apache-2.0
 name: Configs
+# Opens/updates a PR in the configs repository for each config in the requested profile, to use the latest
+# Prerelease (in the caller PR) of the profile's `spack_manifest` (default `spack.yaml`).
 on:
   workflow_call:
     inputs:
-      spack-manifest-path:
-        type: string
-        required: false
-        default: spack.yaml
-        description: Path to the spack manifest in the model deployment repository
       auto-configs-pr-schema-version:
         type: string
         required: true
@@ -36,8 +33,16 @@ jobs:
     # and read configuration information from the caller repository.
     runs-on: ubuntu-latest
     outputs:
-      # Deployment Name for the spack manifest - corresponds to the root spec
-      deployment-name: ${{ steps.manifest.outputs.deployment-name }}
+      # The profile's spack manifest, eg. `ad/spack.yaml`
+      spack-manifest: ${{ steps.prerelease.outputs.spack-manifest }}
+      # Identifier unique to the spack manifest in the caller repository, eg. `access-issm.ad`
+      manifest-key: ${{ steps.prerelease.outputs.manifest-key }}
+      # Module of the latest Prerelease of the spack manifest, eg. `access-issm-ad/pr12-3`
+      module: ${{ steps.prerelease.outputs.module }}
+      # Module name that the Prerelease module replaces in configs, eg. `access-issm-ad`
+      root-sbd: ${{ steps.prerelease.outputs.root-sbd }}
+      # Why a usable Prerelease couldn't be found, if it couldn't
+      error-reason: ${{ steps.prerelease.outputs.error-reason }}
       # Caller PR branch ref
       pr-branch: ${{ steps.pr.outputs.ref }}
       # The profile to use from the MDRs config/auto-configs-pr.json
@@ -145,24 +150,52 @@ jobs:
           workflow_manager=$(jq -cr --arg profile "$PROFILE" '.profiles[$profile].workflow_manager // "payu"' config/auto-configs-pr.json)
           # Defaults to 'gadi' to ensure backwards compatibility
           target=$(jq -cr --arg profile "$PROFILE" '.profiles[$profile].target // "gadi"' config/auto-configs-pr.json)
+          # Defaults to 'spack.yaml' to ensure backwards compatibility
+          spack_manifest=$(jq -cr --arg profile "$PROFILE" '.profiles[$profile].spack_manifest // "spack.yaml"' config/auto-configs-pr.json)
 
           echo "$configs"
           echo "$configs_formatted"
           echo "$configs_repo"
           echo "$workflow_manager"
           echo "$target"
+          echo "$spack_manifest"
 
           echo "configs=$configs" >> $GITHUB_OUTPUT
           echo "configs-formatted=$configs_formatted" >> $GITHUB_OUTPUT
           echo "configs-repo=$configs_repo" >> $GITHUB_OUTPUT
           echo "workflow-manager=$workflow_manager" >> $GITHUB_OUTPUT
           echo "target=$target" >> $GITHUB_OUTPUT
+          echo "spack-manifest=$spack_manifest" >> $GITHUB_OUTPUT
 
-      - name: Get caller deployment name
-        id: manifest
-        uses: $/.github/actions/get-spack-manifest
+      - name: Checkout build-cd
+        uses: actions/checkout@v6
         with:
-          spack-manifest-path: ${{ inputs.spack-manifest-path }}
+          repository: access-nri/build-cd
+          ref: ${{ job.workflow_sha }}
+          path: build-cd
+
+      - name: Get PR comments
+        # build-cd's deployment comments contain the Prerelease version and module name of each manifest.
+        # --slurp gives a list of pages, and needs to be flattened to a list of comments. 
+        run: |
+          gh api --paginate --slurp \
+            "/repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/comments" \
+            | jq 'flatten(1)' \
+            > "$RUNNER_TEMP/comments.json"
+
+      - name: Get latest Prerelease of ${{ steps.read-config.outputs.spack-manifest }}
+        id: prerelease
+        # Run from build-cd, so a `scripts` directory in the caller repository can't shadow build-cd's
+        working-directory: build-cd
+        env:
+          SPACK_MANIFEST: ${{ steps.read-config.outputs.spack-manifest }}
+          TARGET: ${{ steps.read-config.outputs.target }}
+        run: |
+          python3 -m scripts.model_config_manifest.get_prerelease \
+            --spack-manifest "$SPACK_MANIFEST" \
+            --comments "$RUNNER_TEMP/comments.json" \
+            --target "$TARGET" \
+            --repo-root "$GITHUB_WORKSPACE"
 
   update-configs:
     name: Update
@@ -177,6 +210,10 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.configs-repo-token }}
       CONFIG: ${{ matrix.config }}
+      SPACK_MANIFEST: ${{ needs.setup.outputs.spack-manifest }}
+      MANIFEST_KEY: ${{ needs.setup.outputs.manifest-key }}
+      PRERELEASE_MODULE: ${{ needs.setup.outputs.module }}
+      ROOT_SBD: ${{ needs.setup.outputs.root-sbd }}
       PR_URL_ARTIFACT_GLOB: pr-urls-*
       PR_URL_ARTIFACT_NAME: pr-urls-${{ matrix.config }}
     outputs:
@@ -226,51 +263,48 @@ jobs:
           git_commit_gpgsign: true
           git_tag_gpgsign: true
 
-      - name: Get previous deployments in PR
-        id: previous-deployments
-        uses: $/.github/actions/get-pr-deployments
-        with:
-          pr: ${{ github.event.issue.number }}
-          token: ${{ github.token }}
-
       - name: Open PR
         id: open-pr
-        env:
-          DEPLOYMENT_IDENTIFIER: ${{ needs.setup.outputs.deployment-name }}/pr${{ github.event.issue.number }}-${{ steps.previous-deployments.outputs.deployments }}
         working-directory: caller-configs
         run: |
-          pr_branch_name="auto/pr${{ github.event.issue.number }}/${{ env.CONFIG }}"
+          # Keyed by manifest, so profiles that use the same config with different manifests don't overwrite each other
+          pr_branch_name="auto/pr${{ github.event.issue.number }}/${MANIFEST_KEY}/${CONFIG}"
 
-          echo "Checking PR branch $pr_branch_name from ${{ env.CONFIG }}..."
-          git checkout ${{ env.CONFIG }}
+          echo "Checking PR branch $pr_branch_name from $CONFIG..."
+          git checkout "$CONFIG"
 
-          if git ls-remote --exit-code --heads origin $pr_branch_name &> /dev/null; then
-            git checkout $pr_branch_name
+          if git ls-remote --exit-code --heads origin "$pr_branch_name" &> /dev/null; then
+            git checkout "$pr_branch_name"
           else
-            git checkout -b $pr_branch_name
-            git push --set-upstream origin $pr_branch_name
+            git checkout -b "$pr_branch_name"
+            git push --set-upstream origin "$pr_branch_name"
           fi
 
-          echo "Updating configuration in $pr_branch_name to use ${{ env.DEPLOYMENT_IDENTIFIER }}..."
+          echo "Updating configuration in $pr_branch_name to use $PRERELEASE_MODULE (from $SPACK_MANIFEST)..."
 
           PYTHONPATH=../build-cd python3 -m scripts.model_config_manifest.prerelease_update \
             --workflow-manager ${{ needs.setup.outputs.workflow-manager }} \
             --deployment-target ${{ needs.setup.outputs.target}} \
-            --root-sbd ${{ needs.setup.outputs.deployment-name }} \
-            --module ${{ env.DEPLOYMENT_IDENTIFIER }}
+            --root-sbd "$ROOT_SBD" \
+            --module "$PRERELEASE_MODULE"
 
-          echo "Committing and pushing changes..."
           git diff
-          git commit -am "auto: use ${{ env.DEPLOYMENT_IDENTIFIER }} from ${{ env.RUN_URL }}"
-          git push
+          if git diff --quiet; then
+            # eg. a second !update-configs without a new Prerelease in between
+            echo "::notice::$CONFIG on $pr_branch_name already uses $PRERELEASE_MODULE, nothing to commit"
+          else
+            echo "Committing and pushing changes..."
+            git commit -am "auto: use $PRERELEASE_MODULE (from $SPACK_MANIFEST) from ${{ env.RUN_URL }}"
+            git push
+          fi
 
           if ! pr_url=$(gh pr view --json url --jq .url 2>/dev/null); then
             echo "Opening PR for branch $pr_branch_name in repo ${{ needs.setup.outputs.configs-repo }}..."
             pr_url=$(gh pr create \
               --draft \
               --repo "${{ needs.setup.outputs.configs-repo }}" \
-              --title "Auto update ${{ env.CONFIG }} to use ${{ env.DEPLOYMENT_IDENTIFIER }}" \
-              --body "Auto-generated PR to update ${{ env.CONFIG }} to use ${{ env.DEPLOYMENT_IDENTIFIER }} from ${{ github.repository }}#${{ github.event.issue.number }}, see ${{ env.RUN_URL }}" \
+              --title "Auto update $CONFIG to use $PRERELEASE_MODULE" \
+              --body "Auto-generated PR to update $CONFIG to use $PRERELEASE_MODULE, the latest Prerelease of \`$SPACK_MANIFEST\` from ${{ github.repository }}#${{ github.event.issue.number }}, see ${{ env.RUN_URL }}" \
               --head "$pr_branch_name" \
               --base "${{ env.CONFIG }}"
             )
@@ -347,6 +381,9 @@ jobs:
       - name: Comment on caller PR
         env:
           GH_TOKEN: ${{ github.token }}
+          SPACK_MANIFEST: ${{ needs.setup.outputs.spack-manifest }}
+          PRERELEASE_MODULE: ${{ needs.setup.outputs.module }}
+          ERROR_REASON: ${{ needs.setup.outputs.error-reason }}
         # Get all the PR URLs from the matrix jobs and combine them into a single space-separated string
         # Then pass it to jinja to comment templating
         run: |
@@ -365,6 +402,9 @@ jobs:
               --define pr_urls "$pr_urls" \
               --define profile "${{ needs.setup.outputs.profile }}" \
               --define configs "${{ needs.setup.outputs.configs-formatted }}" \
+              --define spack_manifest "$SPACK_MANIFEST" \
+              --define module "$PRERELEASE_MODULE" \
+              --define error_reason "$ERROR_REASON" \
               --define error "${{ contains(needs.*.result, 'failure') }}" \
               build-cd/scripts/jinja_template/templates/auto-prs-comment-body.md.j2 \
             > templated.auto-prs-comment-body.md
