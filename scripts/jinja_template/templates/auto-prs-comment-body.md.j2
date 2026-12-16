@@ -3,6 +3,12 @@
 {% if error == 'true' %}
 :x: One or more errors occurred with the workflow
 {% endif %}
+{% if error_reason %}
+:x: {{ error_reason }}
+{% endif %}
+{% if module %}
+Using `{{ module }}`, the latest Prerelease of `{{ spack_manifest }}`.
+{% endif %}
 
 <details>
 <summary>Configurations Requested</summary>
