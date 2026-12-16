@@ -338,5 +338,4 @@ jobs:
             --repository ${{ github.repository }} \
             --root-spec ${{ needs.init.outputs.deployment-name }} \
             --deployment-outputs ${{ env.OUTPUTS_PATH }} \
-            --metadata-outputs ${{ env.METADATA_PATH }} \
-            --upload
+            --metadata-outputs ${{ env.METADATA_PATH }}
