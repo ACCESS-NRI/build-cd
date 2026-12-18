@@ -89,7 +89,7 @@ on:
     #     description: |
     #       Git hash of the 'access-nri/spack-config' repository at the specified version.
     #   builtin-spack-packages-version:
-    #     value: ${{ jobs.check-config.outputs.builtin-spack-packages-version }}
+    #     value: ${{ jobs.check-spack-yaml.outputs.builtin-spack-packages-version }}
     #     description: |
     #       Git ref of 'ACCESS-NRI/upstream-spack-packages' that is used to reference builtin packages in spack.
     #   builtin-spack-packages-git-hash:
@@ -641,7 +641,7 @@ jobs:
             spack_git_hash: "${{ needs.check-config.outputs.spack-git-hash }}",
             spack_config_version: "${{ needs.check-config.outputs.spack-config-version }}",
             spack_config_git_hash: "${{ needs.check-config.outputs.spack-config-git-hash }}",
-            builtin_spack_packages_version: "${{ needs.check-config.outputs.builtin-spack-packages-version }}",
+            builtin_spack_packages_version: "${{ needs.check-spack-yaml.outputs.builtin-spack-packages-version }}",
             builtin_spack_packages_git_hash: "${{ needs.check-config.outputs.builtin-spack-packages-git-hash }}",
             access_spack_packages_version: "${{ needs.check-spack-yaml.outputs.access-spack-packages-version }}",
             access_spack_packages_git_hash: "${{ needs.check-config.outputs.access-spack-packages-git-hash }}",
