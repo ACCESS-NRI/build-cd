@@ -187,7 +187,7 @@ jobs:
           TAG: ${{ needs.get-deployment-version.outputs.version }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [[ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit})" == "$(git rev-parse HEAD)" ]]; then
+          if [[ "$(git rev-parse -q --verify "refs/tags/$TAG^{commit}")" == "$(git rev-parse HEAD)" ]]; then
             echo "::notice::Skipping tag ${{ env.TAG }} creation for this run as a tag already exists at this commit (created by an earlier run)."
             exit 0
           fi
