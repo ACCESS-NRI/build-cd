@@ -158,6 +158,6 @@ runs:
         check "_provenance" "$PROVENANCE"
         check "includes list" "$INCLUDES"
         check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
-        check "spack.repos.builtin ref" "$ BUILTIN_SPACK_PACKAGES_VERSION"
+        check "spack.repos.builtin ref" "$BUILTIN_SPACK_PACKAGES_VERSION"
 
         exit $fail
