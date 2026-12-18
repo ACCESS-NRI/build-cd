@@ -153,6 +153,9 @@ jobs:
       spack-base-env-name: ${{ steps.get-env-name.outputs.base-env-name }}
       # Spack env name in form <model>-<version>, or <model>-<version>/<manifest-dir> for manifests in a subdirectory
       spack-env-name: ${{ steps.get-env-name.outputs.env-name }}
+      # Identifier unique to each manifest in a repository, used in artifact names.
+      # In form <model>, or <model>.<'.'-separated manifest-dir> for manifests in a subdirectory
+      manifest-key: ${{ steps.get-env-name.outputs.manifest-key }}
 
       # Information from the manifest itself
       # Info from reserved definitions in the manifest
@@ -247,12 +250,16 @@ jobs:
               exit 1
             fi
             env_name="$base_env_name/$manifest_dir"
+            # Directories can't contain '.' (see above), so replacing '/' with '.' can't make two manifests' keys collide
+            manifest_key="${ROOT_SPEC_NAME}.${manifest_dir//\//.}"
           else
             env_name="$base_env_name"
+            manifest_key="$ROOT_SPEC_NAME"
           fi
 
           echo "base-env-name=$base_env_name" >> $GITHUB_OUTPUT
           echo "env-name=$env_name" >> $GITHUB_OUTPUT
+          echo "manifest-key=$manifest_key" >> $GITHUB_OUTPUT
 
   check-config:
     name: '${{ inputs.deployment-target }}: Check Config'
@@ -379,13 +386,15 @@ jobs:
     environment: ${{ inputs.deployment-target }} ${{ inputs.deployment-type }}
     env:
       METADATA_PATH: /opt/metadata
-      ARTIFACT_NAME: deploy-${{ inputs.expected-root-spec-name }}-metadata.${{ inputs.deployment-target }}
+      # Keyed by manifest, so manifests that share a _name don't upload clashing artifacts in the same run
+      ARTIFACT_NAME: deploy-${{ needs.check-spack-yaml.outputs.manifest-key }}-metadata.${{ inputs.deployment-target }}
     outputs:
       spack-location: ${{ steps.location.outputs.spack }}
       modules-location: ${{ steps.location.outputs.modules }}
       module-name: ${{ steps.metadata.outputs.root-spec-module-name }}
       root-spec-pkg-hash: ${{ steps.metadata.outputs.root-spec-pkg-hash }}
-      general-metadata-artifact-glob: ${{ env.ARTIFACT_NAME }}
+      # A glob over every deployment target, as only one matrix job's outputs survive when this workflow is called as a matrix
+      general-metadata-artifact-glob: deploy-${{ needs.check-spack-yaml.outputs.manifest-key }}-metadata.*
     steps:
       - name: Checkout ${{ github.repository }}
         uses: actions/checkout@v6
@@ -617,9 +626,14 @@ jobs:
       - deployment
     runs-on: ubuntu-latest
     env:
+      # The file name is parsed by scripts/jinja_template/render_deployment_info.py and
+      # scripts/release_provenance/tracking_services_data.py, so it stays in this form
       UPLOAD_FILE_NAME: deploy-${{ inputs.expected-root-spec-name }}-outputs.${{ inputs.deployment-target }}
+      # Keyed by manifest, so manifests that share a _name don't upload clashing artifacts in the same run.
+      # This job runs even if check-spack-yaml fails, so fall back to the _name.
+      UPLOAD_ARTIFACT_NAME: deploy-${{ needs.check-spack-yaml.outputs.manifest-key || inputs.expected-root-spec-name }}-outputs.${{ inputs.deployment-target }}
     outputs:
-      general-artifact-name: deploy-${{ inputs.expected-root-spec-name }}-outputs.*
+      general-artifact-name: deploy-${{ needs.check-spack-yaml.outputs.manifest-key || inputs.expected-root-spec-name }}-outputs.*
     steps:
       - name: Create outputs file
         # See the on.workflow_call.outputs section for details on the info created.
@@ -649,6 +663,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ env.UPLOAD_FILE_NAME }}
+          name: ${{ env.UPLOAD_ARTIFACT_NAME }}
           path: ./${{ env.UPLOAD_FILE_NAME }}
           if-no-files-found: error
