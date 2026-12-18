@@ -36,7 +36,7 @@ on:
       spack-manifest-schema-path:
         type: string
         required: false
-        default: au.org.access-nri/model/spack/environment/deployment
+        default: au.org.access-nri/model/spack/environment/deployment/release
         description: |
           The path to the Spack manifest schema directory relative to the ACCESS-NRI/schema repository.
       spack-manifest-schema-version:
@@ -72,6 +72,13 @@ jobs:
           repository: access-nri/build-cd
           ref: ${{ job.workflow_sha }}
           path: build-cd
+
+      - name: Validate ACCESS-NRI spack manifest restrictions
+        uses: access-nri/schema/.github/actions/validate-with-schema@main
+        with:
+          schema-version: ${{ inputs.spack-manifest-schema-version }}
+          schema-location: ${{ inputs.spack-manifest-schema-path }}
+          data-location: ${{ inputs.spack-manifest-path }}
 
       - name: Get manifest
         id: manifest
@@ -193,8 +200,6 @@ jobs:
       deployment-version: ${{ needs.get-deployment-version.outputs.version }}
       spack-manifest-path: ${{ inputs.spack-manifest-path }}
       expected-root-spec-name: ${{ needs.init.outputs.deployment-name }}
-      spack-manifest-schema-path: ${{ inputs.spack-manifest-schema-path }}
-      spack-manifest-schema-version: ${{ inputs.spack-manifest-schema-version }}
     secrets: inherit
     permissions:
       contents: write
