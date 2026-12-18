@@ -33,10 +33,10 @@ outputs:
     description: |
       The provenance information as specified in the reserved definition _provenance, in the spack manifest file.
     value: ${{ steps.defs.outputs.provenance }}
-  injection:
+  includes:
     description: |
-      The injection information as specified in the reserved definition _injection, in the spack manifest file.
-    value: ${{ steps.defs.outputs.injection }}
+      The packages in spack.modules.default.tcl.include, in the spack manifest file.
+    value: ${{ steps.includes.outputs.includes }}
 runs:
   using: composite
   steps:
@@ -70,8 +70,6 @@ runs:
         spack_version = defs.get("spack-version")
         hpcs = defs.get_list("hpcs")
         provenance = defs.get_list("provenance")
-        # Packages eligible for injection are both the packages needed for provenance and additional injection packages
-        injection = defs.get_list("provenance") + defs.get_list("injection")
 
         with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
           o.write(f"name={name}\n")
@@ -79,7 +77,22 @@ runs:
           o.write(f"spack-version={spack_version}\n")
           o.write(f"hpcs={",".join(hpcs)}\n")
           o.write(f"provenance={",".join(provenance)}\n")
-          o.write(f"injection={",".join(injection)}\n")
+
+    - name: Get Includes
+      id: includes
+      env:
+        PYTHONPATH: ${{ steps.root.outputs.path }}
+      shell: python
+      run: |
+        from scripts.spack_manifest.getter import Includes
+        import os
+
+        includes = Includes.from_file(
+          os.path.join(os.environ['GITHUB_WORKSPACE'], "${{ inputs.spack-manifest-path }}")
+        ).get()
+
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
+          o.write(f"includes={",".join(includes)}\n")
 
     - name: Get repos info
       id: repos
@@ -109,7 +122,7 @@ runs:
         SPACK_VERSION: ${{ steps.defs.outputs.spack-version }}
         HPCS: ${{ steps.defs.outputs.hpcs }}
         PROVENANCE: ${{ steps.defs.outputs.provenance }}
-        INJECTION: ${{ steps.defs.outputs.injection }}
+        INCLUDES: ${{ steps.includes.outputs.includes }}
         ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.repos.outputs.access-spack-packages-version }}
       shell: bash
       run: |
@@ -136,7 +149,7 @@ runs:
         check "_spack-version" "$SPACK_VERSION"
         check "_hpcs" "$HPCS"
         check "_provenance" "$PROVENANCE"
-        check "_injection" "$INJECTION"
+        check "includes list" "$INCLUDES"
         check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
 
         exit $fail

@@ -161,7 +161,8 @@ jobs:
       # Info from reserved definitions in the manifest
       spack-version: ${{ steps.current.outputs.spack-version }}  # _spack-version
       packages-for-provenance: ${{ steps.current.outputs.provenance }}  # _provenance
-      all-packages-for-injection: ${{ steps.current.outputs.injection }}  # the packages for injection are actually _provenance + _injection
+      # Info from the modules include section of the manifest
+      includes: ${{ steps.current.outputs.includes }}
       # Info from spack.repos section of the manifest
       access-spack-packages-version: ${{ steps.current.outputs.access-spack-packages-version }}
     steps:
@@ -224,6 +225,25 @@ jobs:
               Alternatively, comment the following to have it updated and committed automatically:
                 * `!bump major` for feature releases
                 * `!bump minor` for bugfixes
+
+      - name: Check that the root spec and provenance packages are a subset of module includes
+        # Includes are no longer injected, so they must be set explicitly in the manifest
+        env:
+          NAME: ${{ steps.current.outputs.deployment-name }}
+          PROVENANCE: ${{ steps.current.outputs.provenance }}
+          INCLUDES: ${{ steps.current.outputs.includes }}
+        shell: python
+        run: |
+          import os
+          import sys
+
+          # Both are comma-separated, and either can be empty
+          provenance = {p for p in os.environ["PROVENANCE"].split(",") if p}
+          includes = {i for i in os.environ["INCLUDES"].split(",") if i}
+
+          if missing := ({os.environ["NAME"]} | provenance) - includes:
+            print(f"::error::The root spec (_name) and every item in _provenance must be included in spack.modules.default.tcl.include. Missing: {', '.join(sorted(missing))}")
+            sys.exit(1)
 
       - name: Set Spack Env Name String
         id: get-env-name
@@ -433,7 +453,7 @@ jobs:
         run: |
           python -m scripts.spack_manifest.injection.modules \
             --manifest ../model/${{ inputs.spack-manifest-path }} \
-            --packages "${{ needs.check-spack-yaml.outputs.all-packages-for-injection }}" \
+            --packages "${{ needs.check-spack-yaml.outputs.includes }}" \
             --output ../model/${{ inputs.spack-manifest-path }}
 
       - name: Spack Manifest - Prerelease Injection

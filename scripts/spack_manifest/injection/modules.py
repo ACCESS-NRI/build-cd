@@ -7,7 +7,6 @@ from typing import Any
 from scripts.spack_manifest.getter import (
     ReservedDefinitions,
     Packages,
-    Includes,
     Projections,
     Specs
 )
@@ -34,15 +33,11 @@ def main():
     with open(args.manifest, "r") as file:
         manifest: dict[str, Any] = yaml.safe_load(file)
 
-    # Inject manifest with projections and includes
+    # Inject manifest with projections. Includes are not injected, they must be set in the manifest.
 
     deployment_name: str = ReservedDefinitions(manifest).get("name")
 
     manifest = inject_projections(
-        manifest=manifest, root_spec=deployment_name, packages=packages
-    )
-
-    manifest = inject_includes(
         manifest=manifest, root_spec=deployment_name, packages=packages
     )
 
@@ -109,26 +104,6 @@ def inject_projections(
     # Finally, add the new projections to the manifest
     injected_manifest: dict[str, Any] = dict(manifest)
     injected_manifest.setdefault("spack", {}).setdefault("modules", {}).setdefault("default", {}).setdefault("tcl", {})["projections"] = ordered_new_projections
-
-    return injected_manifest
-
-
-def inject_includes(
-    manifest: dict[str, Any], root_spec: str, packages: set[str]
-) -> dict[str, Any]:
-    # We want to inject the includes for the root spec, all packages defined in --packages, and existing includes in the manifest.
-    includes_getter = Includes(manifest)
-    existing_includes: set[str] = set(includes_getter.get())
-
-    # Includes are the union of the root spec, packages, and existing includes
-    includes: set[str] = {root_spec} | packages | existing_includes
-
-    # To sort, we want to ensure that the root spec is always first in the list, and the rest (minus that root spec) are sorted alphabetically
-    sorted_includes: list[str] = [root_spec] + sorted(includes - {root_spec})
-
-    # Finally, inject the includes into a new copy of the manifest, which is returned
-    injected_manifest: dict[str, Any] = dict(manifest)
-    injected_manifest.setdefault("spack", {}).setdefault("modules", {}).setdefault("default", {}).setdefault("tcl", {})["include"] = sorted_includes
 
     return injected_manifest
 

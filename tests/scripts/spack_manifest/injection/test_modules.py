@@ -3,7 +3,6 @@ import yaml
 
 from scripts.spack_manifest.injection.modules import (
     inject_projections,
-    inject_includes,
     inject_exclude_implicits,
 
     generate_projection_for_root_spec_from_scratch,
@@ -338,27 +337,3 @@ class TestInjectExcludeImplicits:
         assert (
             output["spack"]["modules"]["default"]["tcl"]["exclude_implicits"] is True
         ), "exclude_implicits should be injected as True."
-
-
-class TestInjectIncludes:
-    def test_inject_includes__valid(self):
-        manifest_path = "tests/scripts/spack_manifest/injection/inputs/spack.yaml"
-        root_spec_name = "access-om2"
-        packages = {"mom5", "cice5", "libaccessom2", "oasis3-mct"}
-
-        with open(manifest_path, "r") as file:
-            manifest = yaml.safe_load(file)
-
-        output = inject_includes(manifest, root_spec_name, packages)
-
-        expected_output = [
-            "access-om2",
-            "cice5",
-            "libaccessom2",
-            "mom5",
-            "oasis3-mct",
-        ]
-
-        assert (
-            output["spack"]["modules"]["default"]["tcl"]["include"] == expected_output
-        ), "Injected includes should match the expected output."
