@@ -42,3 +42,6 @@ If the above was not what was expected, commit changes to the manifest in this P
 
 {% endif %}
 {% endfor %}
+
+{#- Hidden, machine-readable record of this Prerelease, read by `!update-configs` (scripts/model_config_manifest/get_prerelease.py). `tojson` escapes '<' and '>', so the values can't end the HTML comment early. #}
+<!-- build-cd-prerelease {{ {"spack_manifest_path": spack_manifest_path, "prerelease_version": prerelease_version, "head_sha": head_sha, "deployments": deployments} | tojson }} -->

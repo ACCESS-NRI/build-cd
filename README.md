@@ -147,4 +147,8 @@ This is most useful for models that are using `@git.BRANCH` references for versi
 
 This Comment Command creates draft PRs to linked model configuration repositories, allowing quick testing of prerelease builds against different model configurations.
 
-This command is informed by the MDRs `config/auto-configs-pr.json` file, in which users can create *profiles* which contain a configs repository, a HPC target, a workflow manager, and a set of configuration branches to open PRs into.
+This command is informed by the MDRs `config/auto-configs-pr.json` file, in which users can create *profiles* which contain a configs repository, a README.md, a HPC target, a workflow manager, and a set of configuration branches to open PRs into.
+
+Each profile is linked to a single `spack.yaml` in the MDR via its optional `spack_manifest` field, which defaults to `spack.yaml`. For example, an MDR with an additional `ad/spack.yaml` manifest might have an `ad` profile with `"spack_manifest": "ad/spack.yaml"`, used via `!update-configs profile=ad`. The profile's configurations are updated to use the module of the latest Prerelease of that manifest in the PR, as recorded in `build-cd`s deployment comments. The command fails if that manifest doesn't have the profile's HPC target in its `_hpcs`, or if its latest Prerelease wasn't deployed successfully to that target.
+
+PRs are opened on branches of the form `auto/pr<N>/<manifest-key>/<config>` in the configuration repository, where `<manifest-key>` is the manifest's `_name`, followed by its directory (with `/` replaced by `.`) for manifests in subdirectories. For example, `auto/pr12/access-om3/release-1deg_jra55_iaf` and `auto/pr12/access-om3.subdirectory/release-1deg_jra55_iaf`.
