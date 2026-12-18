@@ -4,7 +4,6 @@ spack:
   - _version: [2024.03.0]
   - _spack-version: ['1.1']
   - _provenance: [mom5]
-  - _injection: []
   specs:
   - access-om2
   packages:
