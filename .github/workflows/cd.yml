@@ -250,6 +250,7 @@ jobs:
         env:
           J2_MODEL: ${{ inputs.model }}
           J2_VERSION: ${{ needs.get-deployment-version.outputs.version }}
+          J2_SPACK_MANIFEST_PATH: ${{ inputs.spack-manifest-path }}
         run: |
           python -m scripts.jinja_template.render_deployment_info \
             --template scripts/jinja_template/templates/release-body.md.j2 \

@@ -1,5 +1,5 @@
-:rocket: [{{ 'Attempted to deploy' if deployment_errors else 'Deployed' }}]({{ run_url }}) `{{ root_sbd }}` Prerelease `{{ prerelease_version }}` with commit {{ head_sha }}
-{% if config_errors %}
+:rocket: [{{ 'Attempted to deploy' if deployment_errors == 'true' else 'Deployed' }}]({{ run_url }}) `{{ root_sbd }}` Prerelease `{{ prerelease_version }}` in `{{ spack_manifest_path }}` with commit {{ head_sha }}
+{% if config_errors == 'true' %}
 :warning:There are issues with the `build-cd` deployment configuration. If this is unexpected, let @ACCESS-NRI/model-release know.
 {% endif %}
 
