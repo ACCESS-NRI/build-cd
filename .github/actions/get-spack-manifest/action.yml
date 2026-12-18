@@ -29,6 +29,10 @@ outputs:
     description: |
       The version of the access-spack-packages repo as specified in the spack.repos section of the spack manifest file.
     value: ${{ steps.repos.outputs.access-spack-packages-version }}
+  builtin-spack-packages-version:
+    description: |
+      The version of the builtin repo as specified in the spack.repos section of the spack manifest file.
+    value: ${{ steps.repos.outputs.builtin-spack-packages-version }}
   provenance:
     description: |
       The provenance information as specified in the reserved definition _provenance, in the spack manifest file.
@@ -108,9 +112,11 @@ runs:
         )
 
         access_spack_packages_version = repos.get_ref_of("access_spack_packages")
+        builtin_spack_packages_version = repos.get_ref_of("builtin")
 
         with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
           o.write(f"access-spack-packages-version={access_spack_packages_version}\n")
+          o.write(f"builtin-spack-packages-version={builtin_spack_packages_version}\n")
 
     - name: Validate manifest-derived values
       # These values are controlled by whoever authored the manifest in the PR, and are
@@ -124,6 +130,7 @@ runs:
         PROVENANCE: ${{ steps.defs.outputs.provenance }}
         INCLUDES: ${{ steps.includes.outputs.includes }}
         ACCESS_SPACK_PACKAGES_VERSION: ${{ steps.repos.outputs.access-spack-packages-version }}
+        BUILTIN_SPACK_PACKAGES_VERSION: ${{ steps.repos.outputs.builtin-spack-packages-version }}
       shell: bash
       run: |
         fail=0
@@ -151,5 +158,6 @@ runs:
         check "_provenance" "$PROVENANCE"
         check "includes list" "$INCLUDES"
         check "spack.repos.access_spack_packages ref" "$ACCESS_SPACK_PACKAGES_VERSION"
+        check "spack.repos.builtin ref" "$ BUILTIN_SPACK_PACKAGES_VERSION"
 
         exit $fail
