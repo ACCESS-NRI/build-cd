@@ -20,6 +20,7 @@ Action that validates a Spack manifest file with `yamllint` and returns informat
 | `spack-version` | `string` | The Spack version as specified in the reserved definition `_spack-version` | `"1.0"` |
 | `hpcs` | `string` | List of HPC targets for the manifest, specified in the reserved definition `_hpcs` | `"Gadi,Setonix"` |
 | `access-spack-packages-version` | `string` | The ref of the `access_spack_packages` repo in the `spack.repos` section. Taken from its `commit`, `tag` or `branch` field, in that order of preference | `"2025.11.000"` |
+| `builtin-spack-packages-version` | `string` | The ref of the `builtin` repo in the `spack.repos` section. Taken from its `commit`, `tag` or `branch` field, in that order of preference | `"2025.11.000"` |
 | `provenance` | `string` | Comma-separated list of packages as specified in the reserved definition `_provenance` | `"access-om2,mom5,cice5"` |
 | `includes` | `string` | Comma-separated list of module includes | `"access-om2,mom5,cice5,libaccessom2"` |
 
